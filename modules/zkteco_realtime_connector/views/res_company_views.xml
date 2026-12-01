@@ -12,16 +12,54 @@
                             <field name="timezone" required="1" options="{'no_create': True, 'no_open': True}"/>
                             <field name="attendance_reports_base_url" placeholder="http://192.168.1.239:8069"/>
                         </group>
+                        <group>
+                            <div class="d-flex gap-2 align-items-center">
+                                <button name="action_check_devices_time"
+                                        type="object"
+                                        string="Consultar Hora"
+                                        class="btn-secondary"
+                                        icon="fa-clock-o"/>
+                                <button name="action_sync_all_devices_time"
+                                        type="object"
+                                        string="Sincronizar Hora (Todos)"
+                                        class="btn-primary"
+                                        icon="fa-refresh"/>
+                            </div>
+                        </group>
                     </group>
                     <field name="device_ids" nolabel="1">
                         <list editable="bottom">
                             <field name="name" required="1"/>
                             <field name="serial_number" required="1"/>
-                            <field name="location"/>
-                            <field name="time_adjustment_enabled"/>
+                            <field name="ip_address" placeholder="192.168.1.201"/>
+                            <field name="port" optional="hide"/>
+                            <field name="location" optional="show"/>
+                            <field name="device_time" readonly="1"/>
+                            <field name="expected_time" readonly="1"/>
+                            <field name="time_diff_display" readonly="1"/>
+                            <field name="time_sync_status"
+                                   widget="badge"
+                                   decoration-success="time_sync_status == 'synced'"
+                                   decoration-warning="time_sync_status == 'out_of_sync'"
+                                   decoration-danger="time_sync_status == 'unreachable'"
+                                   decoration-info="time_sync_status == 'no_ip'"/>
+                            <field name="last_time_check" optional="hide"/>
+                            <field name="last_sync_message" optional="hide"/>
+                            <button name="action_check_device_time"
+                                    type="object"
+                                    string="Consultar"
+                                    icon="fa-search"
+                                    title="Consultar hora actual del checador"/>
+                            <button name="action_sync_device_time"
+                                    type="object"
+                                    string="Sincronizar"
+                                    icon="fa-clock-o"
+                                    title="Configurar hora correcta según la zona horaria de la empresa"/>
+                            <field name="time_adjustment_enabled" optional="hide"/>
                             <field name="time_adjustment_direction"
+                                   optional="hide"
                                    invisible="not time_adjustment_enabled"/>
-                            </list>
+                        </list>
                     </field>
                 </page>
             </xpath>

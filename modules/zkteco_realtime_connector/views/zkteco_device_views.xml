@@ -5,20 +5,69 @@
         <field name="model">zkteco.device</field>
         <field name="arch" type="xml">
             <form string="Dispositivo Checador">
+                <header>
+                    <button name="action_check_device_time"
+                            type="object"
+                            string="Consultar Hora"
+                            class="btn-secondary"
+                            icon="fa-search"/>
+                    <button name="action_sync_device_time"
+                            type="object"
+                            string="Sincronizar Hora"
+                            class="btn-primary"
+                            icon="fa-clock-o"/>
+                </header>
                 <sheet>
                     <group>
-                        <group>
+                        <group string="Identificación">
                             <field name="name" required="1"/>
                             <field name="serial_number" required="1"/>
-                        </group>
-                        <group>
                             <field name="company_id" groups="base.group_multi_company" required="1"/>
                             <field name="location"/>
-                            <field name="time_adjustment_enabled"/>
-                            <field name="time_adjustment_direction"
-                                   invisible="not time_adjustment_enabled"/>
+                        </group>
+                        <group string="Conexión y Hora">
+                            <field name="ip_address" placeholder="192.168.1.201"/>
+                            <field name="port"/>
+                            <field name="comm_password" password="True"/>
+                            <field name="time_sync_status"
+                                   widget="badge"
+                                   decoration-success="time_sync_status == 'synced'"
+                                   decoration-warning="time_sync_status == 'out_of_sync'"
+                                   decoration-danger="time_sync_status == 'unreachable'"
+                                   decoration-info="time_sync_status == 'no_ip'"/>
+                            <field name="device_time"/>
+                            <field name="expected_time"/>
+                            <field name="time_diff_display"/>
+                            <field name="last_time_check"/>
+                            <field name="last_time_sync"/>
+                            <field name="last_adms_seen"/>
+                            <field name="last_sync_message"/>
                         </group>
                     </group>
+                    <group string="Ajuste de Checadas">
+                        <field name="time_adjustment_enabled"/>
+                        <field name="time_adjustment_direction"
+                               invisible="not time_adjustment_enabled"/>
+                    </group>
+                    <notebook>
+                        <page string="Comandos ADMS">
+                            <field name="command_queue_ids" readonly="1">
+                                <list>
+                                    <field name="create_date" string="Creado"/>
+                                    <field name="command_type"/>
+                                    <field name="command_text"/>
+                                    <field name="state" widget="badge"
+                                           decoration-success="state == 'done'"
+                                           decoration-info="state == 'sent'"
+                                           decoration-warning="state == 'pending'"
+                                           decoration-danger="state == 'error'"/>
+                                    <field name="return_code"/>
+                                    <field name="sent_at"/>
+                                    <field name="executed_at"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
                 </sheet>
             </form>
         </field>
@@ -32,9 +81,20 @@
                 <field name="name"/>
                 <field name="serial_number"/>
                 <field name="company_id" groups="base.group_multi_company"/>
+                <field name="ip_address"/>
                 <field name="location"/>
-                <field name="time_adjustment_enabled"/>
+                <field name="device_time"/>
+                <field name="expected_time"/>
+                <field name="time_diff_display"/>
+                <field name="time_sync_status"
+                       widget="badge"
+                       decoration-success="time_sync_status == 'synced'"
+                       decoration-warning="time_sync_status == 'out_of_sync'"
+                       decoration-danger="time_sync_status == 'unreachable'"
+                       decoration-info="time_sync_status == 'no_ip'"/>
+                <field name="time_adjustment_enabled" optional="hide"/>
                 <field name="time_adjustment_direction"
+                       optional="hide"
                        invisible="not time_adjustment_enabled"/>
             </list>
         </field>
@@ -43,7 +103,7 @@
     <record id="action_zkteco_device" model="ir.actions.act_window">
         <field name="name">Dispositivos Checadores</field>
         <field name="res_model">zkteco.device</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
 
 </odoo>

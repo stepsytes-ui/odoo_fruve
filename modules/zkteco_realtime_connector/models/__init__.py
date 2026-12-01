@@ -6,6 +6,7 @@ from . import shift_manegement
 from . import hr_attendance
 from . import res_company
 from . import zkteco_device
+from . import zkteco_command_queue
 from . import attendance_report_wizard
 from . import attendance_absenteeism_wizard
 from . import attendance_import_wizard

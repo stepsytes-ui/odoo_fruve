@@ -1,12 +1,20 @@
 # -*- coding: utf-8 -*-
 import json
 import logging
-from odoo import http
+from urllib.parse import parse_qs
+from odoo import http, fields
 from odoo.http import request
 
 _logger = logging.getLogger(__name__)
 
 class ZkTecoWebhook(http.Controller):
+
+    def _get_super_env(self):
+        try:
+            superuser_id = request.env.ref('base.user_admin').id
+            return request.env(user=superuser_id)
+        except Exception:
+            return request.env(user=1)
 
     @http.route('/iclock/cdata', type='http', auth='none', methods=['POST', 'GET'], csrf=False)
     def handle_zk_notification(self, **post):
@@ -15,11 +23,7 @@ class ZkTecoWebhook(http.Controller):
             raw_data = request.httprequest.get_data(as_text=True)
             _logger.info("ZKTeco POST Data Body: %s", raw_data)
 
-            try:
-                SUPERUSER_ID = request.env.ref('base.user_admin').id
-                Env = request.env(user=SUPERUSER_ID)
-            except Exception:
-                Env = request.env(user=1) 
+            Env = self._get_super_env()
             # -------------------------------------------------------------------
             
             if raw_data:
@@ -66,10 +70,101 @@ class ZkTecoWebhook(http.Controller):
         
         elif request.httprequest.method == 'GET':
             _logger.info("ZKTeco Handshake received: %s", post)
+            sn = post.get('SN')
+            if sn:
+                Env = self._get_super_env()
+                device = Env['zkteco.device'].sudo().search([('serial_number', '=', sn)], limit=1)
+                if device:
+                    now_utc = fields.Datetime.now()
+                    device.write({'last_adms_seen': now_utc})
+                    # Al reconectarse (p.ej. tras corte de luz), encolar sincronización de hora
+                    Env['zkteco.command.queue'].sudo().enqueue_set_time(device)
+                    tz_offset = device._get_adms_timezone_offset_str()
+                    options_body = (
+                        f"GET OPTION FROM: {sn}\r\n"
+                        "Stamp=9999\r\n"
+                        "OpStamp=9999\r\n"
+                        "PhotoStamp=9999\r\n"
+                        "ErrorDelay=30\r\n"
+                        "Delay=10\r\n"
+                        "TransTimes=00:00;14:05\r\n"
+                        "TransInterval=1\r\n"
+                        "TransFlag=TransData AttLog OpLog AttPhoto EnrollUser ChgUser EnrollFP ChgFP UserPic\r\n"
+                        f"TimeZone={tz_offset}\r\n"
+                        "Realtime=1\r\n"
+                        "Encrypt=0\r\n"
+                    )
+                    return request.make_response(
+                        options_body,
+                        headers=[('Content-Type', 'text/plain; charset=utf-8')],
+                    )
 
             response_command = "GET ATTLOG" 
-
             return f"OK\r\n{response_command}\r\n"
+
+    @http.route('/iclock/getrequest', type='http', auth='none', methods=['GET'], csrf=False)
+    def handle_zk_getrequest(self, **post):
+        sn = post.get('SN')
+        if not sn:
+            return request.make_response('OK\r\n', headers=[('Content-Type', 'text/plain; charset=utf-8')])
+
+        Env = self._get_super_env()
+        device = Env['zkteco.device'].sudo().search([('serial_number', '=', sn)], limit=1)
+        if device:
+            device.write({'last_adms_seen': fields.Datetime.now()})
+
+        cmd = Env['zkteco.command.queue'].sudo().search([
+            ('serial_number', '=', sn),
+            ('state', '=', 'pending'),
+        ], order='id asc', limit=1)
+
+        if cmd:
+            payload = cmd.get_payload_for_delivery()
+            cmd.write({
+                'state': 'sent',
+                'sent_at': fields.Datetime.now(),
+            })
+            _logger.info("ZKTeco ADMS command sent to SN=%s: %s", sn, payload)
+            return request.make_response(
+                f"{payload}\r\n",
+                headers=[('Content-Type', 'text/plain; charset=utf-8')],
+            )
+
+        return request.make_response('OK\r\n', headers=[('Content-Type', 'text/plain; charset=utf-8')])
+
+    @http.route('/iclock/devicecmd', type='http', auth='none', methods=['POST'], csrf=False)
+    def handle_zk_devicecmd(self, **post):
+        raw_data = request.httprequest.get_data(as_text=True) or ''
+        _logger.info("ZKTeco devicecmd received (SN=%s): %s", post.get('SN'), raw_data)
+
+        parsed = parse_qs(raw_data, keep_blank_values=True)
+        cmd_id_str = (parsed.get('ID') or [post.get('ID')])[0]
+        return_code = (parsed.get('Return') or [post.get('Return') or ''])[0]
+
+        if cmd_id_str and str(cmd_id_str).isdigit():
+            Env = self._get_super_env()
+            cmd = Env['zkteco.command.queue'].sudo().browse(int(cmd_id_str))
+            if cmd.exists():
+                now_utc = fields.Datetime.now()
+                is_ok = str(return_code) == '0'
+                cmd.write({
+                    'state': 'done' if is_ok else 'error',
+                    'return_code': str(return_code),
+                    'response_data': raw_data,
+                    'executed_at': now_utc,
+                })
+                if is_ok and cmd.command_type == 'set_time' and cmd.device_id:
+                    expected_dt = cmd.device_id._get_expected_local_datetime()
+                    cmd.device_id.write({
+                        'device_time': expected_dt.strftime('%Y-%m-%d %H:%M:%S'),
+                        'time_diff_display': '00:00:00',
+                        'time_sync_status': 'synced',
+                        'last_time_check': now_utc,
+                        'last_time_sync': now_utc,
+                        'last_sync_message': 'Hora confirmada por ADMS (/iclock/devicecmd).',
+                    })
+
+        return request.make_response('OK', headers=[('Content-Type', 'text/plain; charset=utf-8')])
 
 
 class AttendanceReportController(http.Controller):

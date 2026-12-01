@@ -214,10 +214,11 @@ class ComprasInventoryMove(models.Model):
     @api.depends('request_line_id.unit_price', 'product_id.unit_price')
     def _compute_purchase_unit_price(self):
         for rec in self:
+            rec_sudo = rec.sudo()
             rec.purchase_unit_price = (
-                rec.request_line_id.unit_price
-                if rec.request_line_id
-                else rec.product_id.unit_price
+                rec_sudo.request_line_id.unit_price
+                if rec_sudo.request_line_id
+                else rec_sudo.product_id.unit_price
             )
 
     @api.depends(
@@ -232,7 +233,7 @@ class ComprasInventoryMove(models.Model):
             base_cost = rec.purchase_unit_price * rec.quantity_done
             tax_cost = 0.0
             total_cost = base_cost
-            line = rec.request_line_id
+            line = rec.sudo().request_line_id
             if line:
                 company = line.request_id.company_id or rec.company_id or self.env.company
                 tax_result = line.tax_ids.with_company(company).compute_all(
@@ -249,6 +250,55 @@ class ComprasInventoryMove(models.Model):
             rec.purchase_tax_cost = tax_cost
             rec.purchase_total_cost = total_cost
 
+    def _with_allowed_move_companies_context(self):
+        user = self.env.user
+        if (
+            user.has_group('Warehouse_Management.group_compras_almacenista')
+            or user.has_group('Warehouse_Management.group_compras_encargado')
+        ):
+            allowed_ids = user._get_company_ids() or self.env.companies.ids
+            if allowed_ids:
+                return self.with_context(allowed_company_ids=allowed_ids)
+        return self
+
+    @api.model
+    @api.readonly
+    def web_search_read(self, domain, specification, offset=0, limit=None, order=None, count_limit=None):
+        return super(
+            ComprasInventoryMove,
+            self._with_allowed_move_companies_context(),
+        ).web_search_read(
+            domain,
+            specification,
+            offset=offset,
+            limit=limit,
+            order=order,
+            count_limit=count_limit,
+        )
+
+    @api.readonly
+    def web_read(self, specification):
+        return super(
+            ComprasInventoryMove,
+            self._with_allowed_move_companies_context(),
+        ).web_read(specification)
+
+    @api.model
+    @api.readonly
+    def web_read_group(self, domain, fields, groupby, limit=None, offset=0, orderby=False, lazy=True):
+        return super(
+            ComprasInventoryMove,
+            self._with_allowed_move_companies_context(),
+        ).web_read_group(
+            domain,
+            fields,
+            groupby,
+            limit=limit,
+            offset=offset,
+            orderby=orderby,
+            lazy=lazy,
+        )
+
     @api.model
     def _register_hook(self):
         result = super()._register_hook()
@@ -256,7 +306,13 @@ class ComprasInventoryMove(models.Model):
         move_rule = env.ref('Warehouse_Management.compras_inventory_move_company_rule', raise_if_not_found=False)
         if move_rule:
             move_rule.write({
-                'domain_force': "['|', '|', ('company_id', 'in', company_ids), ('source_warehouse_id.company_id', 'in', company_ids), ('destination_warehouse_id.company_id', 'in', company_ids)]",
+                'domain_force': (
+                    "[(1, '=', 1)] if (user.has_group('Warehouse_Management.group_compras_almacenista') "
+                    "or user.has_group('Warehouse_Management.group_compras_encargado')) "
+                    "else ['|', '|', ('company_id', 'in', company_ids), "
+                    "('source_warehouse_id.company_id', 'in', company_ids), "
+                    "('destination_warehouse_id.company_id', 'in', company_ids)]"
+                ),
                 'global': True,
             })
         return result

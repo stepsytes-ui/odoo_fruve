@@ -363,3 +363,78 @@ class TestWarehouseAccess(TransactionCase):
             self.request.get_purchase_order_company_name(),
             'FRUVEMEX MEXICALI S.A DE C.V., PLANTA MEXICALI',
         )
+
+    def test_warehouse_and_manager_can_view_all_company_movements_with_single_active_company(self):
+        other_company = self.env['res.company'].create({'name': 'FRUVEMEX ROSARITO'})
+        other_warehouse = self.env['compras.warehouse'].create({
+            'name': 'Almacén Rosarito',
+            'code': 'ROS-TEST',
+            'company_id': other_company.id,
+        })
+        other_employee = self.env['hr.employee'].create({
+            'name': 'Solicitante Rosarito',
+            'company_id': other_company.id,
+        })
+        other_product = self.env['compras.product'].create({
+            'name': 'Producto Rosarito',
+            'company_id': other_company.id,
+            'unit_price': 25.0,
+        })
+        other_request = self.env['purchase.request'].create({
+            'company_id': other_company.id,
+            'warehouse_id': other_warehouse.id,
+            'solicitante_id': other_employee.id,
+        })
+        other_line = self.env['purchase.request.line'].create({
+            'request_id': other_request.id,
+            'product_id': other_product.id,
+            'quantity': 2.0,
+            'unit_price': 50.0,
+        })
+        other_move = self.env['compras.inventory.move'].create({
+            'company_id': other_company.id,
+            'product_id': other_product.id,
+            'request_id': other_request.id,
+            'request_line_id': other_line.id,
+            'move_type': 'entrada',
+            'destination_company_id': other_company.id,
+            'destination_warehouse_id': other_warehouse.id,
+            'quantity': 2.0,
+            'quantity_done': 2.0,
+        })
+
+        for user in (self.warehouse_user, self.purchase_manager):
+            user.sudo().write({
+                'company_ids': [(6, 0, [self.company.id, other_company.id])],
+                'groups_id': [(4, self.env.ref('base.group_multi_company').id)],
+            })
+            move_env = self.env['compras.inventory.move'].with_user(user).with_context(
+                allowed_company_ids=[self.company.id],
+            )
+            with self.subTest(user=user.login):
+                search_res = move_env.web_search_read(
+                    [('id', '=', other_move.id)],
+                    {
+                        'name': {},
+                        'product_id': {'fields': {'display_name': {}}},
+                        'request_id': {'fields': {'display_name': {}}},
+                        'purchase_unit_price': {},
+                        'purchase_total_cost': {},
+                    },
+                )
+                self.assertEqual(len(search_res['records']), 1)
+                self.assertEqual(search_res['records'][0]['request_id']['id'], other_request.id)
+                self.assertEqual(search_res['records'][0]['purchase_unit_price'], 50.0)
+
+                read_res = move_env.browse(other_move.id).web_read({
+                    'name': {},
+                    'product_id': {'fields': {'display_name': {}}},
+                    'request_id': {'fields': {'display_name': {}}},
+                    'purchase_unit_price': {},
+                })
+                self.assertEqual(read_res[0]['id'], other_move.id)
+
+                with self.assertRaises(AccessError):
+                    other_line.with_user(user).with_context(
+                        allowed_company_ids=[self.company.id],
+                    ).read(['unit_price'])

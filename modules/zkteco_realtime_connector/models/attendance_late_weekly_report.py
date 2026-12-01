@@ -1,8 +1,14 @@
 import json
-from datetime import timedelta
 
 from odoo import fields, models, tools
 from odoo.exceptions import ValidationError
+
+from .attendance_late_policy import (
+    NO_LATE_ATTENDANCE_STATUSES,
+    NO_LATE_LEAVE_NAMES,
+    count_net_deduction_days,
+    normalize_leave_name,
+)
 
 
 FIXED_DEVICE_TIMEZONE_NAME = 'America/Tijuana'
@@ -43,132 +49,21 @@ class AttendanceLateWeeklyReport(models.Model):
     is_future = fields.Boolean(string='Semana Futura', readonly=True)
 
     def _count_permission_days_in_week(self):
-        """
-        Cuenta los permisos de día completo (vacaciones e incapacidades) en la semana.
-
-        Los permisos por horas no se descuentan aquí: los minutos se calculan con
-        las checadas reales del día para descontar únicamente la ausencia efectiva.
-        """
+        """Cuenta únicamente los días completos que reducen el neto semanal."""
         result = {}
-        Leave = self.env['hr.leave'].sudo()
-        Vacation = self.env['hr.vacation'].sudo()
-        Attendance = self.env['hr.attendance']
-        
-        incapacidad_statuses = ['leave_sickness', 'leave_sickness_paid', 'Incapacidad', 'incapacidad']
-        
         for record in self:
             if not record.employee_id or not record.week_start_date or not record.week_end_date:
-                result[record.employee_id.id] = 0
+                if record.employee_id:
+                    result[record.employee_id.id] = 0
                 continue
-            
-            permission_day_count = 0
-            current_date = record.week_start_date
-            
-            while current_date <= record.week_end_date:
-                target_date_str = current_date.strftime('%Y-%m-%d')
-
-                # Si el día ya se mide con checadas o con falta, el modelo SQL
-                # contiene su descuento y el permiso no debe volver a restarse.
-                deduction_attendance = Attendance.search([
-                    ('employee_id', '=', record.employee_id.id),
-                    ('check_in', '>=', f'{target_date_str} 00:00:00'),
-                    ('check_in', '<=', f'{target_date_str} 23:59:59'),
-                    ('punctuality_status', 'in', [
-                        'on_time', 'late', 'absence', 'leave_unpaid',
-                        'LunchS', 'LunchE', 'end', 'overtime', 'n/a',
-                    ]),
-                ], limit=1)
-                if deduction_attendance:
-                    current_date += timedelta(days=1)
-                    continue
-                
-                # Verificar incapacidad en hr.leave
-                sickness_leave = Leave.search([
-                    ('employee_id', '=', record.employee_id.id),
-                    ('state', '=', 'validate'),
-                    ('request_unit_hours', '=', False),
-                    ('holiday_status_id.name', '=', 'Incapacidad'),
-                    ('date_from', '<=', f'{target_date_str} 23:59:59'),
-                    ('date_to', '>=', f'{target_date_str} 00:00:00')
-                ], limit=1)
-                
-                if sickness_leave:
-                    permission_day_count += 1
-                    current_date += timedelta(days=1)
-                    continue
-                
-                # Verificar incapacidad en hr.attendance
-                sickness_attendance = Attendance.search([
-                    ('employee_id', '=', record.employee_id.id),
-                    ('check_in', '>=', f'{target_date_str} 00:00:00'),
-                    ('check_in', '<=', f'{target_date_str} 23:59:59'),
-                    ('punctuality_status', 'in', incapacidad_statuses)
-                ], limit=1)
-                
-                if sickness_attendance:
-                    permission_day_count += 1
-                    current_date += timedelta(days=1)
-                    continue
-                
-                # Verificar vacaciones en hr.leave
-                vacation_leave = Leave.search([
-                    ('employee_id', '=', record.employee_id.id),
-                    ('state', '=', 'validate'),
-                    ('request_unit_hours', '=', False),
-                    ('holiday_status_id.name', '!=', 'Incapacidad'),
-                    ('holiday_status_id.name', '!=', 'Descanso'),
-                    ('date_from', '<=', f'{target_date_str} 23:59:59'),
-                    ('date_to', '>=', f'{target_date_str} 00:00:00')
-                ], limit=1)
-                
-                if vacation_leave:
-                    permission_day_count += 1
-                    current_date += timedelta(days=1)
-                    continue
-                
-                # Verificar vacaciones manuales en hr.vacation
-                try:
-                    base_domain = [
-                        ('employee_id', '=', record.employee_id.id),
-                        ('state', '=', 'validate'),
-                        ('leave_id', '=', False),
-                    ]
-                    
-                    manual_day_vacation = Vacation.search(base_domain + [
-                        ('request_mode', '=', 'days'),
-                        ('requested_day_ids.requested_date', '=', target_date_str),
-                    ], limit=1)
-                    
-                    if manual_day_vacation:
-                        permission_day_count += 1
-                        current_date += timedelta(days=1)
-                        continue
-                    
-                    manual_range_vacation = Vacation.search(base_domain + [
-                        ('request_mode', '!=', 'days'),
-                        ('date_from', '<=', target_date_str),
-                        ('date_to', '>=', target_date_str),
-                    ], limit=1)
-                    
-                    if manual_range_vacation:
-                        permission_day_count += 1
-                        current_date += timedelta(days=1)
-                        continue
-                except Exception:
-                    # Compatibilidad con BD sin columnas nuevas en hr_vacation
-                    manual_range_vacation = Vacation.search(base_domain + [
-                        ('date_from', '<=', target_date_str),
-                        ('date_to', '>=', target_date_str),
-                    ], limit=1)
-                    
-                    if manual_range_vacation:
-                        permission_day_count += 1
-                        current_date += timedelta(days=1)
-                        continue
-                
-                current_date += timedelta(days=1)
-            
-            result[record.employee_id.id] = permission_day_count
+            company_tz_name = record.company_id.timezone or FIXED_DEVICE_TIMEZONE_NAME
+            result[record.employee_id.id] = count_net_deduction_days(
+                self.env,
+                record.employee_id,
+                record.week_start_date,
+                record.week_end_date,
+                company_tz_name,
+            )
         
         return result
 
@@ -351,6 +246,16 @@ class AttendanceLateWeeklyReport(models.Model):
         return True
 
     def init(self):
+        no_late_type_ids = self.env['hr.leave.type'].sudo().search([])
+        no_late_type_ids = no_late_type_ids.filtered(
+            lambda leave_type: normalize_leave_name(leave_type.name)
+            in NO_LATE_LEAVE_NAMES
+        ).ids
+        no_late_type_ids_sql = ', '.join(map(str, no_late_type_ids)) or 'NULL'
+        no_late_statuses_sql = ', '.join(
+            "'{}'".format(status)
+            for status in sorted(NO_LATE_ATTENDANCE_STATUSES)
+        )
         tools.drop_view_if_exists(self._cr, self._table)
         self._cr.execute(f"""
             CREATE OR REPLACE VIEW {self._table} AS (
@@ -400,20 +305,44 @@ class AttendanceLateWeeklyReport(models.Model):
                                 WHEN 7 THEN sm.work_sunday
                                 ELSE FALSE
                             END
-                        ) AS is_work_day
+                        ) AS is_work_day,
+                        (
+                            att.punctuality_status IN ({no_late_statuses_sql})
+                            OR EXISTS (
+                                SELECT 1
+                                FROM hr_leave hl
+                                WHERE hl.employee_id = att.employee_id
+                                  AND hl.state = 'validate'
+                                  AND hl.holiday_status_id IN ({no_late_type_ids_sql})
+                                  AND (((hl.date_from AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::date)
+                                      <= ((att.check_in AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::date
+                                  AND (((hl.date_to AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::date)
+                                      >= ((att.check_in AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::date
+                            )
+                        ) AS is_no_late_day
                     FROM hr_attendance att
                     INNER JOIN hr_employee emp ON emp.id = att.employee_id
                     LEFT JOIN shift_management sm ON sm.id = emp.turno_id
                     WHERE (
                         att.punctuality_status IN (
                             'on_time', 'late', 'absence', 'leave_unpaid',
-                            'LunchS', 'LunchE', 'end', 'overtime', 'n/a'
+                            'LunchS', 'LunchE', 'end', 'overtime', 'n/a',
+                            'leave_abscent', 'leave_unpaid',
+                            'leave_partial_unpaid',
+                            {no_late_statuses_sql}
                         )
                     )
                         AND att.check_in IS NOT NULL
                         AND emp.turno_id IS NOT NULL
                         AND sm.hora_entrada IS NOT NULL
                         AND sm.hora_salida IS NOT NULL
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM resource_calendar_leaves hol
+                            WHERE hol.resource_id IS NULL
+                              AND hol.date_from <= att.check_in
+                              AND hol.date_to >= att.check_in
+                        )
                 ),
                 normalized AS (
                     SELECT
@@ -472,7 +401,10 @@ class AttendanceLateWeeklyReport(models.Model):
                                 0
                             )
                         END::numeric AS worked_seconds,
-                        lr.punctuality_status IN ('absence', 'leave_unpaid') AS is_full_absence,
+                        lr.punctuality_status IN (
+                            'absence', 'leave_unpaid', 'leave_abscent'
+                        ) AS is_full_absence,
+                        lr.is_no_late_day,
                         lr.is_work_day
                     FROM late_rows lr
                     WHERE lr.shift_start_src IS NOT NULL
@@ -505,18 +437,15 @@ class AttendanceLateWeeklyReport(models.Model):
                         e.week_end_thursday,
                         e.check_in_local::date AS late_date,
                         CASE
-                            WHEN BOOL_OR(e.is_full_absence) THEN
-                                CEIL(
-                                    GREATEST(
-                                        EXTRACT(EPOCH FROM (MAX(e.expected_check_out_local) - MIN(e.expected_check_in_local))),
-                                        0
-                                    ) / 60.0
-                                )
+                            WHEN BOOL_OR(e.is_no_late_day) THEN 0
+                            WHEN BOOL_OR(e.is_full_absence) THEN 480
                             ELSE
                                 CEIL(
                                     GREATEST(
-                                        EXTRACT(EPOCH FROM (MAX(e.expected_check_out_local) - MIN(e.expected_check_in_local)))
-                                        - COALESCE(SUM(e.worked_seconds), 0),
+                                        LEAST(
+                                            EXTRACT(EPOCH FROM (MAX(e.expected_check_out_local) - MIN(e.expected_check_in_local))),
+                                            28800
+                                        ) - COALESCE(SUM(e.worked_seconds), 0),
                                         0
                                     ) / 60.0
                                 )

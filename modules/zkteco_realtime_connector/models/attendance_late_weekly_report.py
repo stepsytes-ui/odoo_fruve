@@ -44,8 +44,10 @@ class AttendanceLateWeeklyReport(models.Model):
 
     def _count_permission_days_in_week(self):
         """
-        Cuenta los días con permisos (vacaciones e incapacidades) en la semana.
-        Retorna un diccionario con employee_id como clave y días con permisos como valor.
+        Cuenta los permisos de día completo (vacaciones e incapacidades) en la semana.
+
+        Los permisos por horas no se descuentan aquí: los minutos se calculan con
+        las checadas reales del día para descontar únicamente la ausencia efectiva.
         """
         result = {}
         Leave = self.env['hr.leave'].sudo()
@@ -64,11 +66,27 @@ class AttendanceLateWeeklyReport(models.Model):
             
             while current_date <= record.week_end_date:
                 target_date_str = current_date.strftime('%Y-%m-%d')
+
+                # Si el día ya se mide con checadas o con falta, el modelo SQL
+                # contiene su descuento y el permiso no debe volver a restarse.
+                deduction_attendance = Attendance.search([
+                    ('employee_id', '=', record.employee_id.id),
+                    ('check_in', '>=', f'{target_date_str} 00:00:00'),
+                    ('check_in', '<=', f'{target_date_str} 23:59:59'),
+                    ('punctuality_status', 'in', [
+                        'on_time', 'late', 'absence', 'leave_unpaid',
+                        'LunchS', 'LunchE', 'end', 'overtime', 'n/a',
+                    ]),
+                ], limit=1)
+                if deduction_attendance:
+                    current_date += timedelta(days=1)
+                    continue
                 
                 # Verificar incapacidad en hr.leave
                 sickness_leave = Leave.search([
                     ('employee_id', '=', record.employee_id.id),
                     ('state', '=', 'validate'),
+                    ('request_unit_hours', '=', False),
                     ('holiday_status_id.name', '=', 'Incapacidad'),
                     ('date_from', '<=', f'{target_date_str} 23:59:59'),
                     ('date_to', '>=', f'{target_date_str} 00:00:00')
@@ -96,6 +114,7 @@ class AttendanceLateWeeklyReport(models.Model):
                 vacation_leave = Leave.search([
                     ('employee_id', '=', record.employee_id.id),
                     ('state', '=', 'validate'),
+                    ('request_unit_hours', '=', False),
                     ('holiday_status_id.name', '!=', 'Incapacidad'),
                     ('holiday_status_id.name', '!=', 'Descanso'),
                     ('date_from', '<=', f'{target_date_str} 23:59:59'),
@@ -154,7 +173,7 @@ class AttendanceLateWeeklyReport(models.Model):
         return result
 
     def read(self, fields=None, load='_classic_read'):
-        """Sobrescribir read para ajustar payable_days considerando permisos"""
+        """Ajusta el neto con permisos completos sin alterar los permisos por horas."""
         from datetime import timedelta
         
         records = super().read(fields, load)
@@ -345,6 +364,7 @@ class AttendanceLateWeeklyReport(models.Model):
                         emp.name AS employee_name,
                         emp.biometric_id,
                         ((att.check_in AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}') AS check_in_local,
+                        ((att.check_out AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}') AS check_out_local,
                         (
                             CASE EXTRACT(ISODOW FROM ((att.check_in AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}'))::int
                                 WHEN 1 THEN CASE WHEN sm.special_monday THEN sm.in_monday ELSE sm.hora_entrada END
@@ -356,48 +376,108 @@ class AttendanceLateWeeklyReport(models.Model):
                                 WHEN 7 THEN CASE WHEN sm.special_sunday THEN sm.in_sunday ELSE sm.hora_entrada END
                                 ELSE sm.hora_entrada
                             END
-                        ) AS shift_start_src
+                        ) AS shift_start_src,
+                        (
+                            CASE EXTRACT(ISODOW FROM ((att.check_in AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}'))::int
+                                WHEN 1 THEN CASE WHEN sm.special_monday THEN sm.out_monday ELSE sm.hora_salida END
+                                WHEN 2 THEN CASE WHEN sm.special_tuesday THEN sm.out_tuesday ELSE sm.hora_salida END
+                                WHEN 3 THEN CASE WHEN sm.special_wednesday THEN sm.out_wednesday ELSE sm.hora_salida END
+                                WHEN 4 THEN CASE WHEN sm.special_thursday THEN sm.out_thursday ELSE sm.hora_salida END
+                                WHEN 5 THEN CASE WHEN sm.special_friday THEN sm.out_friday ELSE sm.hora_salida END
+                                WHEN 6 THEN CASE WHEN sm.special_saturday THEN sm.out_saturday ELSE sm.hora_salida END
+                                WHEN 7 THEN CASE WHEN sm.special_sunday THEN sm.out_sunday ELSE sm.hora_salida END
+                                ELSE sm.hora_salida
+                            END
+                        ) AS shift_end_src,
+                        (
+                            CASE EXTRACT(ISODOW FROM ((att.check_in AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}'))::int
+                                WHEN 1 THEN sm.work_monday
+                                WHEN 2 THEN sm.work_tuesday
+                                WHEN 3 THEN sm.work_wednesday
+                                WHEN 4 THEN sm.work_thursday
+                                WHEN 5 THEN sm.work_friday
+                                WHEN 6 THEN sm.work_saturday
+                                WHEN 7 THEN sm.work_sunday
+                                ELSE FALSE
+                            END
+                        ) AS is_work_day
                     FROM hr_attendance att
                     INNER JOIN hr_employee emp ON emp.id = att.employee_id
                     LEFT JOIN shift_management sm ON sm.id = emp.turno_id
                     WHERE (
-                        att.punctuality_status IN ('late', 'absence', 'leave_unpaid')
-                        OR COALESCE(sm.turno_name, '') = 'Seguridad'
+                        att.punctuality_status IN (
+                            'on_time', 'late', 'absence', 'leave_unpaid',
+                            'LunchS', 'LunchE', 'end', 'overtime', 'n/a'
+                        )
                     )
                         AND att.check_in IS NOT NULL
-                        AND (
-                            att.punctuality_status IN ('absence', 'leave_unpaid')
-                            OR (
-                                emp.turno_id IS NOT NULL
-                                AND sm.hora_entrada IS NOT NULL
-                            )
-                        )
+                        AND emp.turno_id IS NOT NULL
+                        AND sm.hora_entrada IS NOT NULL
+                        AND sm.hora_salida IS NOT NULL
                 ),
                 normalized AS (
                     SELECT
-                        lr.attendance_id,
                         lr.employee_id,
                         lr.company_id,
                         lr.turno_name,
                         lr.employee_name,
                         lr.biometric_id,
                         lr.check_in_local,
-                        ((lr.shift_start_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time AS shift_start_local_time,
                         date_trunc('day', lr.check_in_local)
-                            + (((lr.shift_start_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time) AS expected_check_in_local,
+                            + (((lr.shift_start_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time)
+                            AS expected_check_in_local,
+                        (
+                            date_trunc('day', lr.check_in_local)
+                            + (((lr.shift_end_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time)
+                            + CASE
+                                WHEN (
+                                    ((lr.shift_end_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time
+                                    <= ((lr.shift_start_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time
+                                ) THEN INTERVAL '1 day'
+                                ELSE INTERVAL '0 day'
+                            END
+                        ) AS expected_check_out_local,
                         CASE
-                            WHEN lr.turno_name = 'Seguridad' AND lr.punctuality_status NOT IN ('absence', 'leave_unpaid') THEN 0
-                            WHEN lr.punctuality_status IN ('absence', 'leave_unpaid') THEN 480
+                            WHEN lr.punctuality_status = 'LunchS' THEN 0
+                            WHEN lr.punctuality_status IN ('absence', 'leave_unpaid') THEN 0
                             ELSE GREATEST(
-                                FLOOR(EXTRACT(EPOCH FROM (lr.check_in_local - (
-                                    date_trunc('day', lr.check_in_local)
-                                    + (((lr.shift_start_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time)
-                                ))) / 60.0),
+                                EXTRACT(EPOCH FROM (
+                                    LEAST(COALESCE(lr.check_out_local, (
+                                        date_trunc('day', lr.check_in_local)
+                                        + (((lr.shift_end_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time)
+                                        + CASE
+                                            WHEN (
+                                                ((lr.shift_end_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time
+                                                <= ((lr.shift_start_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time
+                                            ) THEN INTERVAL '1 day'
+                                            ELSE INTERVAL '0 day'
+                                        END
+                                    )), (
+                                        date_trunc('day', lr.check_in_local)
+                                        + (((lr.shift_end_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time)
+                                        + CASE
+                                            WHEN (
+                                                ((lr.shift_end_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time
+                                                <= ((lr.shift_start_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time
+                                            ) THEN INTERVAL '1 day'
+                                            ELSE INTERVAL '0 day'
+                                        END
+                                    ))
+                                    - GREATEST(
+                                        lr.check_in_local,
+                                        date_trunc('day', lr.check_in_local)
+                                            + (((lr.shift_start_src AT TIME ZONE 'UTC') AT TIME ZONE '{FIXED_DEVICE_TIMEZONE_NAME}')::time)
+                                    )
+                                )),
                                 0
-                            )::int
-                        END AS late_minutes
+                            )
+                        END::numeric AS worked_seconds,
+                        lr.punctuality_status IN ('absence', 'leave_unpaid') AS is_full_absence,
+                        lr.is_work_day
                     FROM late_rows lr
-                    WHERE lr.punctuality_status IN ('absence', 'leave_unpaid') OR lr.shift_start_src IS NOT NULL
+                    WHERE lr.shift_start_src IS NOT NULL
+                        AND lr.shift_end_src IS NOT NULL
+                        AND lr.is_work_day
                 ),
                 enriched AS (
                     SELECT
@@ -413,7 +493,6 @@ class AttendanceLateWeeklyReport(models.Model):
                             )::date - INTERVAL '6 day'
                         )::date AS week_start_friday
                     FROM normalized n
-                    WHERE n.late_minutes > 0 OR n.turno_name = 'Seguridad'
                 ),
                 per_day AS (
                     SELECT
@@ -425,7 +504,23 @@ class AttendanceLateWeeklyReport(models.Model):
                         e.week_start_friday,
                         e.week_end_thursday,
                         e.check_in_local::date AS late_date,
-                        MAX(e.late_minutes)::int AS late_minutes
+                        CASE
+                            WHEN BOOL_OR(e.is_full_absence) THEN
+                                CEIL(
+                                    GREATEST(
+                                        EXTRACT(EPOCH FROM (MAX(e.expected_check_out_local) - MIN(e.expected_check_in_local))),
+                                        0
+                                    ) / 60.0
+                                )
+                            ELSE
+                                CEIL(
+                                    GREATEST(
+                                        EXTRACT(EPOCH FROM (MAX(e.expected_check_out_local) - MIN(e.expected_check_in_local)))
+                                        - COALESCE(SUM(e.worked_seconds), 0),
+                                        0
+                                    ) / 60.0
+                                )
+                        END::int AS late_minutes
                     FROM enriched e
                     GROUP BY
                         e.employee_id,
@@ -464,6 +559,7 @@ class AttendanceLateWeeklyReport(models.Model):
                         EXTRACT(WEEK FROM d.week_end_thursday),
                         d.week_start_friday,
                         d.week_end_thursday
+                    HAVING SUM(d.late_minutes) > 0 OR MAX(d.turno_name) = 'Seguridad'
                 ),
                 with_adjustments AS (
                     SELECT

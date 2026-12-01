@@ -410,7 +410,8 @@ class AttendanceReportWizard(models.TransientModel):
             payable_days_url = ''
             observation = ''
             if show_neto_total:
-                # Contar días con permisos (vacaciones e incapacidades)
+                # Solo los permisos de día completo se descuentan aquí. Los permisos
+                # por horas ya quedan reflejados en las checadas reales del modelo semanal.
                 permission_days = self._count_permission_days(employee, date_from, date_to, COMPANY_TZ)
                 total_period_days = len(date_list)
                 
@@ -1845,8 +1846,9 @@ class AttendanceReportWizard(models.TransientModel):
 
     def _count_permission_days(self, employee, date_from, date_to, company_tz):
         """
-        Cuenta los días con permisos (vacaciones e incapacidades) en el rango de fechas.
-        Retorna el número de días con permisos (vacaciones o incapacidades).
+        Cuenta permisos completos (vacaciones e incapacidades) del rango.
+
+        Omite permisos por horas porque esos minutos se obtienen de las checadas.
         """
         permission_day_count = 0
         current_date = date_from
@@ -1868,11 +1870,27 @@ class AttendanceReportWizard(models.TransientModel):
             start_utc_str = fields.Datetime.to_string(start_of_day_utc)
             end_utc_str = fields.Datetime.to_string(end_of_day_utc)
             target_date_str = fields.Date.to_string(current_date)
+
+            # Si el día ya produce minutos desde checadas o una falta, no volver
+            # a descontar también el permiso aprobado para esa misma fecha.
+            deduction_attendance = Attendance.search([
+                ('employee_id', '=', employee.id),
+                ('check_in', '>=', start_utc_str),
+                ('check_in', '<=', end_utc_str),
+                ('punctuality_status', 'in', [
+                    'on_time', 'late', 'absence', 'leave_unpaid',
+                    'LunchS', 'LunchE', 'end', 'overtime', 'n/a',
+                ]),
+            ], limit=1)
+            if deduction_attendance:
+                current_date += timedelta(days=1)
+                continue
             
             # Verificar incapacidad en hr.leave
             sickness_leave = Leave.search([
                 ('employee_id', '=', employee.id),
                 ('state', '=', 'validate'),
+                ('request_unit_hours', '=', False),
                 ('holiday_status_id.name', '=', 'Incapacidad'),
                 ('date_from', '<=', end_utc_str),
                 ('date_to', '>=', start_utc_str)
@@ -1900,6 +1918,7 @@ class AttendanceReportWizard(models.TransientModel):
             vacation_leave = Leave.search([
                 ('employee_id', '=', employee.id),
                 ('state', '=', 'validate'),
+                ('request_unit_hours', '=', False),
                 ('holiday_status_id.name', '!=', 'Incapacidad'),
                 ('holiday_status_id.name', '!=', 'Descanso'),
                 ('date_from', '<=', end_utc_str),

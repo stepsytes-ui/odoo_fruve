@@ -852,6 +852,9 @@ class ComprasInventoryMove(models.Model):
             else:
                 new_qty = previous_qty
 
+            if rec.move_type in ('entrada', 'inicial') and rec.product_id and not rec.product_id.active:
+                rec.product_id.sudo().write({'active': True})
+
             rec.write({
                 'previous_qty': previous_qty,
                 'new_qty': new_qty,

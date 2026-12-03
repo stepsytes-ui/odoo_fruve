@@ -45,7 +45,7 @@ class FruveMaintenanceRequest(models.Model):
     ], string='Clasificación', required=True, default='correctivo')
     
     # Comodel actualizado a fruve.maintenance.type
-    tipo_id = fields.Many2one('fruve.maintenance.type', string='Unidad', required=True)
+    tipo_id = fields.Many2one('fruve.maintenance.type', string='Unidad')
     
     # Comodel actualizado a fruve.maintenance.technician
     technician_ids = fields.Many2many(

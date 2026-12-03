@@ -551,6 +551,7 @@ class PurchaseRequest(models.Model):
                 continue
 
             product.write({
+                'active': True,
                 'inventory_warehouse_id': warehouse.id if warehouse else False,
                 'inventory_location_id': location.id if location else False,
                 'location': location.name if location else False,

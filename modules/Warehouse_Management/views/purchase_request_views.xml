@@ -81,6 +81,7 @@
                             <group string="Detalles de Compra">
                                 <field name="payment_type" widget="radio"/>
                                 <field name="currency_type" widget="radio"/>
+                                <field name="usd_exchange_rate" readonly="1" force_save="1"/>
                                 <field name="project_id" context="{'default_company_id': company_id}"/>
                                 <field name="work_order_id" context="{'default_project_id': project_id, 'default_company_id': company_id}"/>
                                 <field name="invoice_folio"/>
@@ -182,6 +183,7 @@
                     <field name="first_line_vendor_id" string="Proveedor"/>
                     <field name="payment_type"/>
                     <field name="currency_type"/>
+                    <field name="usd_exchange_rate" optional="hide"/>
                     <field name="project_id" optional="show"/>
                     <field name="work_order_id" optional="show"/>
                     <field name="amount_tax" optional="hide" sum="Impuestos"/>

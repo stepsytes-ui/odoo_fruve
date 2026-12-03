@@ -1,10 +1,22 @@
 import base64
+import logging
+import time
 import unicodedata
+import xml.etree.ElementTree as ET
+
+import requests
 
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tools.image import image_data_uri
 from odoo.tools.sql import column_exists
+
+_logger = logging.getLogger(__name__)
+
+_BANXICO_FIX_URL = 'https://www.banxico.org.mx/rsscb/rss?BMXC_canal=fix&BMXC_idioma=es'
+_BANXICO_CB_VALUE_TAG = '{http://staging.bis.org/rss-cb/1.0/}value'
+_BANXICO_CACHE = {'ts': 0.0, 'rate': 0.0}
+_BANXICO_CACHE_TTL = 3600
 
 
 class PurchaseRequest(models.Model):
@@ -104,6 +116,14 @@ class PurchaseRequest(models.Model):
         required=True,
         default='mxn',
     )
+    usd_exchange_rate = fields.Float(
+        string='Valor del Dólar',
+        digits=(16, 4),
+        default=lambda self: self._default_usd_exchange_rate(),
+        readonly=True,
+        copy=False,
+        help='Tipo de cambio FIX de Banxico (USD a MXN) al momento de realizar la compra.',
+    )
     project_id = fields.Many2one(
         'project.project',
         string='Proyecto',
@@ -190,6 +210,56 @@ class PurchaseRequest(models.Model):
     rejected_by_id = fields.Many2one('res.users', string='Rechazado por', readonly=True)
     approved_by_id = fields.Many2one('res.users', string='Aprobado por', readonly=True)
     received_by_id = fields.Many2one('res.users', string='Recibido por', readonly=True)
+
+    @api.model
+    def _fetch_banxico_fix_rate(self):
+        now = time.monotonic()
+        if _BANXICO_CACHE['rate'] and (now - _BANXICO_CACHE['ts']) < _BANXICO_CACHE_TTL:
+            return _BANXICO_CACHE['rate']
+        try:
+            response = requests.get(_BANXICO_FIX_URL, timeout=5)
+            response.raise_for_status()
+            root = ET.fromstring(response.content)
+            value_elem = root.find(f'.//{_BANXICO_CB_VALUE_TAG}')
+            if value_elem is not None and value_elem.text:
+                rate = round(float(value_elem.text.strip()), 4)
+                if rate > 0:
+                    _BANXICO_CACHE['ts'] = now
+                    _BANXICO_CACHE['rate'] = rate
+                    return rate
+        except Exception as exc:
+            _logger.warning('No se pudo obtener el tipo de cambio FIX desde Banxico: %s', exc)
+        return _BANXICO_CACHE['rate'] or 0.0
+
+    @api.model
+    def _get_usd_exchange_rate(self, company=None, date=None):
+        banxico_rate = self._fetch_banxico_fix_rate()
+        if banxico_rate:
+            return banxico_rate
+        company = company or self.env.company
+        currency_model = self.env['res.currency'].sudo().with_context(active_test=False)
+        usd_currency = currency_model.search([('name', '=', 'USD')], limit=1)
+        if not usd_currency:
+            return 0.0
+        mxn_currency = currency_model.search([('name', '=', 'MXN')], limit=1) or company.currency_id
+        if not mxn_currency or usd_currency == mxn_currency:
+            return 1.0
+        rate = self.env['res.currency']._get_conversion_rate(
+            usd_currency,
+            mxn_currency,
+            company=company,
+            date=date or fields.Date.context_today(self),
+        )
+        return round(rate, 4)
+
+    def _default_usd_exchange_rate(self):
+        return self._get_usd_exchange_rate(company=self.env.company)
+
+    @api.onchange('company_id')
+    def _onchange_company_id_usd_exchange_rate(self):
+        for record in self:
+            if not record._origin:
+                record.usd_exchange_rate = record._get_usd_exchange_rate(company=record.company_id)
 
     def _default_warehouse_id(self):
         warehouse_model = self.env['compras.warehouse'].sudo()
@@ -286,6 +356,13 @@ class PurchaseRequest(models.Model):
                 vals['name'] = (
                     self.env['ir.sequence'].next_by_code('purchase.request') or _('Nuevo')
                 )
+            if not vals.get('usd_exchange_rate'):
+                company = (
+                    self.env['res.company'].browse(vals['company_id'])
+                    if vals.get('company_id')
+                    else self.env.company
+                )
+                vals['usd_exchange_rate'] = self._get_usd_exchange_rate(company=company)
         return super().create(vals_list)
 
     def action_approve(self):

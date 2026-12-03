@@ -643,6 +643,8 @@ class ComprasInventoryMove(models.Model):
 
             if rec.destination_company_id:
                 destination_warehouse_domain = [('company_id', '=', rec.destination_company_id.id)]
+                if rec.move_type == 'transferencia' and rec.source_warehouse_id:
+                    destination_warehouse_domain.append(('id', '!=', rec.source_warehouse_id.id))
 
             company_for_products = rec.company_id or rec.destination_company_id
             if company_for_products:
@@ -689,7 +691,7 @@ class ComprasInventoryMove(models.Model):
             }
         }
 
-    @api.constrains('company_id', 'destination_company_id', 'destination_warehouse_id', 'area_id', 'project_id', 'location_id')
+    @api.constrains('company_id', 'move_type', 'source_warehouse_id', 'destination_company_id', 'destination_warehouse_id', 'area_id', 'project_id', 'location_id')
     def _check_destination_consistency(self):
         for rec in self:
             location_warehouse = rec._get_location_warehouse_for_move()
@@ -708,12 +710,12 @@ class ComprasInventoryMove(models.Model):
             ):
                 raise ValidationError(_('El almacén destino debe pertenecer a la empresa destino seleccionada.'))
             if rec.move_type == 'transferencia':
-                if not rec.destination_company_id or rec.destination_company_id == rec.company_id:
-                    raise ValidationError(_('La empresa destino debe ser distinta de la empresa origen para una transferencia.'))
+                if not rec.destination_company_id:
+                    raise ValidationError(_('Debes indicar la empresa destino para una transferencia.'))
                 if not rec.destination_warehouse_id:
                     raise ValidationError(_('Debes indicar el almacén destino para una transferencia.'))
-                if rec.destination_warehouse_id.company_id == rec.company_id:
-                    raise ValidationError(_('El almacén destino debe pertenecer a una empresa distinta de la empresa origen.'))
+                if rec.source_warehouse_id and rec.destination_warehouse_id == rec.source_warehouse_id:
+                    raise ValidationError(_('El almacén destino debe ser distinto del almacén origen para una transferencia.'))
 
     @api.constrains('quantity', 'quantity_done')
     def _check_quantities(self):
@@ -825,10 +827,8 @@ class ComprasInventoryMove(models.Model):
                 raise ValidationError(_('Debes indicar el almacén origen para este movimiento.'))
             if rec.move_type == 'transferencia' and not rec.destination_warehouse_id:
                 raise ValidationError(_('Debes indicar el almacén destino para una transferencia.'))
-            if rec.move_type == 'transferencia' and rec.destination_company_id == rec.company_id:
-                raise ValidationError(_('La empresa destino debe ser distinta de la empresa origen para una transferencia.'))
-            if rec.move_type == 'transferencia' and rec.destination_warehouse_id.company_id == rec.company_id:
-                raise ValidationError(_('El almacén destino debe pertenecer a una empresa distinta de la empresa origen.'))
+            if rec.move_type == 'transferencia' and rec.destination_warehouse_id == rec.source_warehouse_id:
+                raise ValidationError(_('El almacén destino debe ser distinto del almacén origen para una transferencia.'))
 
             previous_qty = rec._get_product_qty_in_warehouse(rec.product_id, stock_warehouse)
             moved_qty = rec.quantity_done or rec.quantity
@@ -847,9 +847,7 @@ class ComprasInventoryMove(models.Model):
 
             if rec.move_type in ('entrada', 'inicial'):
                 new_qty = previous_qty + moved_qty
-            elif rec.move_type in ('salida', 'eliminacion'):
-                new_qty = previous_qty - moved_qty
-            elif is_intercompany_transfer:
+            elif rec.move_type in ('salida', 'eliminacion', 'transferencia') or is_intercompany_transfer:
                 new_qty = previous_qty - moved_qty
             else:
                 new_qty = previous_qty

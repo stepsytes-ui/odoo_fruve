@@ -79,6 +79,20 @@ class FruveMaintenanceRequest(models.Model):
     tiempo_extra = fields.Boolean(string='Tiempo Extra', default=False)
     solucion = fields.Text(string='Solución')
     herramientas = fields.Text(string='Herramientas')
+    evidencia_antes_ids = fields.One2many(
+        'fruve.maintenance.evidence',
+        'request_id',
+        string='Antes del mantenimiento',
+        domain=[('tipo', '=', 'antes')],
+        copy=False,
+    )
+    evidencia_despues_ids = fields.One2many(
+        'fruve.maintenance.evidence',
+        'request_id',
+        string='Después del mantenimiento',
+        domain=[('tipo', '=', 'despues')],
+        copy=False,
+    )
 
     @api.depends('fecha_asignada', 'fecha_cierre')
     def _compute_horas_totales(self):

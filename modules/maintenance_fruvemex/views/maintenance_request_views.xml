@@ -46,6 +46,72 @@
                             </group>
                         </page>
                     </notebook>
+                    <group string="Evidencia Fotográfica">
+                        <group string="Antes del mantenimiento">
+                            <field name="evidencia_antes_ids"
+                                   nolabel="1"
+                                   colspan="2"
+                                   mode="kanban"
+                                   context="{'default_tipo': 'antes'}">
+                                <kanban>
+                                    <field name="id"/>
+                                    <field name="name"/>
+                                    <field name="image"/>
+                                    <templates>
+                                        <t t-name="card">
+                                            <main class="p-2">
+                                                <field name="image" widget="image" class="w-100" options="{'img_class': 'object-fit-contain'}" style="max-height: 180px;"/>
+                                                <div t-if="record.name.raw_value" class="mt-1 text-center text-muted small">
+                                                    <field name="name"/>
+                                                </div>
+                                            </main>
+                                        </t>
+                                    </templates>
+                                </kanban>
+                                <form string="Evidencia Fotográfica">
+                                    <sheet>
+                                        <group>
+                                            <field name="tipo" invisible="1"/>
+                                            <field name="name" placeholder="Descripción opcional (ej. pieza dañada)"/>
+                                        </group>
+                                        <field name="image" widget="image" options="{'img_class': 'object-fit-contain'}"/>
+                                    </sheet>
+                                </form>
+                            </field>
+                        </group>
+                        <group string="Después del mantenimiento">
+                            <field name="evidencia_despues_ids"
+                                   nolabel="1"
+                                   colspan="2"
+                                   mode="kanban"
+                                   context="{'default_tipo': 'despues'}">
+                                <kanban>
+                                    <field name="id"/>
+                                    <field name="name"/>
+                                    <field name="image"/>
+                                    <templates>
+                                        <t t-name="card">
+                                            <main class="p-2">
+                                                <field name="image" widget="image" class="w-100" options="{'img_class': 'object-fit-contain'}" style="max-height: 180px;"/>
+                                                <div t-if="record.name.raw_value" class="mt-1 text-center text-muted small">
+                                                    <field name="name"/>
+                                                </div>
+                                            </main>
+                                        </t>
+                                    </templates>
+                                </kanban>
+                                <form string="Evidencia Fotográfica">
+                                    <sheet>
+                                        <group>
+                                            <field name="tipo" invisible="1"/>
+                                            <field name="name" placeholder="Descripción opcional (ej. pieza reparada)"/>
+                                        </group>
+                                        <field name="image" widget="image" options="{'img_class': 'object-fit-contain'}"/>
+                                    </sheet>
+                                </form>
+                            </field>
+                        </group>
+                    </group>
                 </sheet>
                 <chatter/>
             </form>

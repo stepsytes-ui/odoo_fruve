@@ -89,6 +89,36 @@ class TestWarehouseAccess(TransactionCase):
         with self.assertRaises(AccessError):
             self.request.with_user(self.purchase_user).write({'comments': 'Sin acceso'})
 
+    def test_service_only_request_can_be_received_without_inventory(self):
+        product_count = self.env['compras.product'].search_count([])
+        move_count = self.env['compras.inventory.move'].search_count([])
+
+        for user in (self.warehouse_user, self.purchase_manager):
+            with self.subTest(user=user.login):
+                request = self.env['purchase.request'].create({
+                    'company_id': self.company.id,
+                    'warehouse_id': self.warehouse.id,
+                    'solicitante_id': self.employee.id,
+                    'line_ids': [(0, 0, {
+                        'line_type': 'servicio',
+                        'quantity': 1,
+                        'unit_id': self.env.ref('uom.product_uom_unit').id,
+                        'description': 'Servicio técnico de prueba',
+                        'unit_price': 100,
+                    })],
+                })
+                request._approve_with_comments()
+
+                user_request = request.with_user(user)
+                self.assertFalse(user_request.has_product_lines)
+                self.assertTrue(user_request.action_receive())
+                self.assertEqual(user_request.state, 'recibida')
+                self.assertEqual(user_request.received_by_id.id, user.id)
+                self.assertFalse(user_request.line_ids.warehouse_product_id)
+
+        self.assertEqual(self.env['compras.product'].search_count([]), product_count)
+        self.assertEqual(self.env['compras.inventory.move'].search_count([]), move_count)
+
     def test_request_access_remains_company_scoped(self):
         other_company = self.env['res.company'].create({'name': 'Otra empresa de prueba'})
         other_warehouse = self.env['compras.warehouse'].create({

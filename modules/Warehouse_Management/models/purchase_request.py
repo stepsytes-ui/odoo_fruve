@@ -417,7 +417,11 @@ class PurchaseRequest(models.Model):
         if self.state != 'autorizada':
             raise ValidationError(_('Solo se pueden marcar como recibidas las solicitudes Autorizadas.'))
         if not self.has_product_lines:
-            raise ValidationError(_('Las solicitudes que solo contienen servicios no se reciben en almacén.'))
+            self.write({
+                'state': 'recibida',
+                'received_by_id': self.env.user.id,
+            })
+            return True
         return {
             'name': _('Checklist de Recepción'),
             'type': 'ir.actions.act_window',

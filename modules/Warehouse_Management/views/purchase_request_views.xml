@@ -33,14 +33,14 @@
                             invisible="state != 'activa'"
                             groups="Warehouse_Management.group_compras_encargado"
                         />
-                        <!-- Botón Recibida: visible solo para almacenista_compras cuando está autorizada -->
+                        <!-- Botón Recibida: visible para almacén y compras cuando está autorizada -->
                         <button
                             name="action_receive"
                             string="Marcar como Recibida"
                             type="object"
                             class="btn-primary"
-                            invisible="state != 'autorizada' or not has_product_lines"
-                            groups="Warehouse_Management.group_compras_almacenista"
+                            invisible="state != 'autorizada'"
+                            groups="Warehouse_Management.group_compras_almacenista,Warehouse_Management.group_compras_encargado"
                         />
                         <button
                             name="action_cancel_for_edit"

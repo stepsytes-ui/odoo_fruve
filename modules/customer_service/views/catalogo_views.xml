@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <record id="view_catalogo_list" model="ir.ui.view">
+    <field name="name">customer_service.catalogo.list</field>
+    <field name="model">customer_service.catalogo</field>
+    <field name="arch" type="xml">
+      <list>
+        <field name="won"/>
+        <field name="bill_of_lading"/>
+        <field name="cliente_id"/>
+        <field name="planta_asignada_id"/>
+        <field name="po"/>
+        <field name="fecha_entrega"/>
+        <field name="maquila_si" string="Maquila (Sí)"/>
+        <field name="maquila_no" string="Maquila (No)"/>
+        <field name="purchase_request_id"/>
+        <field name="state" widget="badge" decoration-warning="state == 'pendiente'" decoration-success="state == 'aprobado'"/>
+        <field name="create_date" string="Fecha de Creación"/>
+      </list>
+    </field>
+  </record>
+
+  <record id="view_catalogo_form" model="ir.ui.view">
+    <field name="name">customer_service.catalogo.form</field>
+    <field name="model">customer_service.catalogo</field>
+    <field name="arch" type="xml">
+      <form>
+        <header>
+          <button name="action_aprobar"
+                  string="Aprobar"
+                  type="object"
+                  class="btn-primary"
+                  invisible="state == 'aprobado'"/>
+          <button name="action_pendiente"
+                  string="Volver a Pendiente"
+                  type="object"
+                  invisible="state == 'pendiente'"/>
+          <field name="state" widget="statusbar" statusbar_visible="pendiente,aprobado"/>
+        </header>
+        <sheet>
+          <div class="oe_title">
+            <label for="won" string="WON"/>
+            <h1>
+              <field name="won"/>
+            </h1>
+          </div>
+          <group>
+            <group>
+              <field name="bill_of_lading"/>
+              <field name="cliente_id"/>
+              <field name="planta_asignada_id"/>
+              <field name="direccion_entrega"/>
+              <field name="po"/>
+              <field name="fecha_entrega"/>
+            </group>
+            <group>
+              <label for="maquila_no" string="Maquila"/>
+              <div class="o_row">
+                <field name="maquila_no"/>
+                <label for="maquila_no" string="No" class="me-3"/>
+                <field name="maquila_si"/>
+                <label for="maquila_si" string="Sí"/>
+              </div>
+              <field name="mensaje_pedido" widget="text" placeholder="Máximo 250 caracteres..."/>
+              <field name="pedido_editado"/>
+              <field name="editado_por_id"/>
+              <field name="purchase_request_id"/>
+              <field name="orden_compra_pdf_filename" invisible="1"/>
+              <label for="orden_compra_pdf" string="Adjuntar Orden Compra"/>
+              <div class="o_row">
+                <field name="orden_compra_pdf" filename="orden_compra_pdf_filename"/>
+                <button name="action_adjuntar_oc_pdf"
+                        string="Generar PDF OC"
+                        type="object"
+                        class="btn-secondary btn-sm"
+                        invisible="not purchase_request_id"/>
+              </div>
+            </group>
+          </group>
+
+          <notebook>
+            <page string="Líneas">
+              <field name="line_ids">
+                <list editable="bottom">
+                  <field name="tipo_empaque"/>
+                  <field name="cantidad_presentacion"/>
+                  <field name="libras_por_tarima" string="Libras x Tarima"/>
+                  <field name="product_id" options="{'no_open': True}"/>
+                  <field name="libras_solicitadas"/>
+                  <field name="libras_enviadas"/>
+                  <field name="libras_pendientes"/>
+                  <field name="libras_producidas"/>
+                  <field name="precio"/>
+                  <field name="inc_flete"/>
+                </list>
+                <form>
+                  <group>
+                    <group string="Presentación">
+                      <field name="tipo_empaque"/>
+                      <field name="cantidad_presentacion"/>
+                      <field name="libras_por_tarima"/>
+                      <field name="product_id"/>
+                    </group>
+                    <group string="Libras y Precio">
+                      <field name="libras_solicitadas"/>
+                      <field name="libras_enviadas"/>
+                      <field name="libras_pendientes"/>
+                      <field name="libras_producidas"/>
+                      <field name="precio"/>
+                      <field name="inc_flete"/>
+                    </group>
+                  </group>
+                </form>
+              </field>
+            </page>
+          </notebook>
+
+          <group string="Comentarios">
+            <field name="comentarios" nolabel="1" placeholder="Comentarios adicionales..."/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+
+  <record id="view_catalogo_search" model="ir.ui.view">
+    <field name="name">customer_service.catalogo.search</field>
+    <field name="model">customer_service.catalogo</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="won"/>
+        <field name="bill_of_lading"/>
+        <field name="cliente_id"/>
+        <field name="planta_asignada_id"/>
+        <field name="po"/>
+        <field name="fecha_entrega"/>
+        <field name="purchase_request_id"/>
+        <filter name="pendientes_fecha_entrega"
+                string="Pendientes por fecha de entrega"
+                domain="[('state', '=', 'pendiente'), ('fecha_entrega', '!=', False)]"/>
+        <filter name="pendientes_won"
+                string="Pendientes por número WON"
+                domain="[('state', '=', 'pendiente'), ('won', '!=', False)]"/>
+        <separator/>
+        <filter name="pendientes"
+                string="Pendientes"
+                domain="[('state', '=', 'pendiente')]"/>
+        <filter name="aprobados"
+                string="Aprobados"
+                domain="[('state', '=', 'aprobado')]"/>
+        <group string="Agrupar por">
+          <filter name="group_fecha_entrega"
+                  string="Fecha de Entrega"
+                  context="{'group_by': 'fecha_entrega'}"/>
+          <filter name="group_won"
+                  string="Número WON"
+                  context="{'group_by': 'won'}"/>
+          <filter name="group_state"
+                  string="Estado"
+                  context="{'group_by': 'state'}"/>
+        </group>
+      </search>
+    </field>
+  </record>
+
+  <record id="view_catalogo_aprobar_wizard_form" model="ir.ui.view">
+    <field name="name">customer_service.catalogo.aprobar.wizard.form</field>
+    <field name="model">customer_service.catalogo.aprobar.wizard</field>
+    <field name="arch" type="xml">
+      <form>
+        <group>
+          <field name="catalogo_id" readonly="1"/>
+        </group>
+        <p>Ingrese cuántas libras se enviaron por cada línea para aprobar el catálogo:</p>
+        <field name="line_ids">
+          <list editable="bottom" create="0" delete="0">
+            <field name="product_id"/>
+            <field name="libras_solicitadas"/>
+            <field name="libras_enviadas"/>
+          </list>
+        </field>
+        <footer>
+          <button name="action_confirmar"
+                  string="Confirmar Aprobación"
+                  type="object"
+                  class="btn-primary"/>
+          <button string="Cancelar" class="btn-secondary" special="cancel"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+
+  <record id="action_catalogo" model="ir.actions.act_window">
+    <field name="name">Catálogo</field>
+    <field name="res_model">customer_service.catalogo</field>
+    <field name="view_mode">list,form</field>
+    <field name="search_view_id" ref="view_catalogo_search"/>
+  </record>
+
+  <menuitem id="menu_catalogo"
+            name="Catálogo"
+            parent="menu_customer_service_root"
+            action="action_catalogo"
+            sequence="5"/>
+</odoo>

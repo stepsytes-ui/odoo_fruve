@@ -22,6 +22,7 @@ Long description of module's purpose
         'security/ir.model.access.csv',
         'views/sequence.xml',
         'views/views.xml',
+        'views/catalogo_views.xml',
         'views/templates.xml',
     ],
     # only loaded in demonstration mode

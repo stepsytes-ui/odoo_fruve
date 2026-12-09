@@ -33,7 +33,7 @@
                 <field name="biometric_id" string="No. Empleado"/>
                 <field name="employee_id"/>
                 <field name="birthday_date" string="Fecha de Nacimiento"/>
-                <field name="birthday_this_year" string="Cumpleaños Este Año"/>
+                <field name="birthday_this_year" string="Fecha en Calendario"/>
                 <field name="age"/>
                 <field name="department_id"/>
                 <field name="job_id"/>
@@ -56,7 +56,7 @@
                     </group>
                     <group>
                         <field name="birthday_date" string="Fecha de Nacimiento"/>
-                        <field name="birthday_this_year" string="Cumpleaños Este Año"/>
+                        <field name="birthday_this_year" string="Fecha en Calendario"/>
                         <field name="department_id"/>
                         <field name="job_id"/>
                     </group>
@@ -102,7 +102,7 @@
         <field name="name">Cumpleaños</field>
         <field name="res_model">employee.birthday</field>
         <field name="view_mode">calendar,list,form</field>
-        <field name="context">{'search_default_this_month': 1}</field>
+        <field name="context">{}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Calendario de Cumpleaños de Empleados

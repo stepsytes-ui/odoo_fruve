@@ -543,6 +543,14 @@ class ComprasProduct(models.Model):
     @api.model
     def name_search(self, name='', args=None, operator='ilike', limit=100):
         """Busca por nombre o código de barras."""
+        user = self.env.user
+        if (
+            user.has_group('Warehouse_Management.group_compras_encargado')
+            or user.has_group('Warehouse_Management.group_compras_almacenista')
+        ):
+            allowed_ids = user._get_company_ids() or self.env.companies.ids
+            if allowed_ids:
+                self = self.with_context(allowed_company_ids=allowed_ids)
         args = args or []
         if name:
             search_domain = expression.AND([

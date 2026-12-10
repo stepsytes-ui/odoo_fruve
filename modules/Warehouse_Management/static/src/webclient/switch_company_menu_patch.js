@@ -19,8 +19,11 @@ patch(SwitchCompanyMenu.prototype, {
         };
 
         onWillStart(async () => {
-            const isSystem = await user.hasGroup("base.group_system");
-            if (isSystem) {
+            const [isSystem, isSupervisorMultiempresa] = await Promise.all([
+                user.hasGroup("base.group_system"),
+                user.hasGroup("employee_modifications.group_supervisor_multiempresa"),
+            ]);
+            if (isSystem || isSupervisorMultiempresa) {
                 return;
             }
             const [isAlmacenista, isEncargado] = await Promise.all([

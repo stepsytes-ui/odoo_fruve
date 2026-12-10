@@ -39,6 +39,12 @@ class PurchaseRequest(models.Model):
         default=lambda self: self.env.company,
         tracking=True,
     )
+    company_selector = fields.Selection(
+        selection='_selection_allowed_companies',
+        string='Empresa',
+        compute='_compute_company_selector',
+        inverse='_inverse_company_selector',
+    )
     create_date = fields.Datetime(string='Fecha Creación', readonly=True)
     department_id = fields.Many2one(
         'hr.department',
@@ -261,6 +267,103 @@ class PurchaseRequest(models.Model):
             if not record._origin:
                 record.usd_exchange_rate = record._get_usd_exchange_rate(company=record.company_id)
 
+    def _with_allowed_request_companies_context(self):
+        user = self.env.user
+        if (
+            user.has_group('Warehouse_Management.group_compras_encargado')
+            or user.has_group('Warehouse_Management.group_compras_almacenista')
+        ):
+            allowed_ids = user._get_company_ids() or self.env.companies.ids
+            if allowed_ids:
+                return self.with_context(allowed_company_ids=allowed_ids)
+        return self
+
+    @api.model
+    def _selection_allowed_companies(self):
+        user = self.env.user
+        if user.has_group('base.group_system'):
+            companies = self.env['res.company'].sudo().search([], order='name')
+        else:
+            companies = user.company_ids.sudo().sorted('name')
+            if not companies:
+                companies = self.env.company.sudo()
+        return [(str(company.id), company.display_name) for company in companies]
+
+    @api.depends('company_id')
+    def _compute_company_selector(self):
+        for rec in self:
+            rec.company_selector = str(rec.company_id.id) if rec.company_id else False
+
+    def _inverse_company_selector(self):
+        company_model = self.env['res.company'].sudo()
+        for rec in self:
+            if rec.company_selector:
+                rec.company_id = company_model.browse(int(rec.company_selector))
+            else:
+                rec.company_id = False
+
+    @api.onchange('company_selector')
+    def _onchange_company_selector(self):
+        company_model = self.env['res.company'].sudo()
+        for rec in self:
+            rec.company_id = (
+                company_model.browse(int(rec.company_selector))
+                if rec.company_selector
+                else False
+            )
+            if rec.company_id and not rec._origin:
+                rec.usd_exchange_rate = rec._get_usd_exchange_rate(company=rec.company_id)
+
+    @api.model
+    @api.readonly
+    def web_search_read(self, domain, specification, offset=0, limit=None, order=None, count_limit=None):
+        return super(
+            PurchaseRequest,
+            self._with_allowed_request_companies_context(),
+        ).web_search_read(
+            domain,
+            specification,
+            offset=offset,
+            limit=limit,
+            order=order,
+            count_limit=count_limit,
+        )
+
+    @api.readonly
+    def web_read(self, specification):
+        return super(
+            PurchaseRequest,
+            self._with_allowed_request_companies_context(),
+        ).web_read(specification)
+
+    @api.model
+    @api.readonly
+    def web_read_group(self, domain, fields, groupby, limit=None, offset=0, orderby=False, lazy=True):
+        return super(
+            PurchaseRequest,
+            self._with_allowed_request_companies_context(),
+        ).web_read_group(
+            domain,
+            fields,
+            groupby,
+            limit=limit,
+            offset=offset,
+            orderby=orderby,
+            lazy=lazy,
+        )
+
+    def web_save(self, vals, specification, next_id=None):
+        return super(
+            PurchaseRequest,
+            self._with_allowed_request_companies_context(),
+        ).web_save(vals, specification, next_id=next_id)
+
+    def onchange(self, values, field_names, fields_spec):
+        return super(
+            PurchaseRequest,
+            self._with_allowed_request_companies_context(),
+        ).onchange(values, field_names, fields_spec)
+
     def _default_warehouse_id(self):
         warehouse_model = self.env['compras.warehouse'].sudo()
         warehouse = warehouse_model.search([
@@ -351,6 +454,7 @@ class PurchaseRequest(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        self = self._with_allowed_request_companies_context()
         for vals in vals_list:
             if vals.get('name', _('Nuevo')) == _('Nuevo'):
                 vals['name'] = (
@@ -381,6 +485,7 @@ class PurchaseRequest(models.Model):
         }
 
     def _approve_with_comments(self, decision_comments=False):
+        self = self._with_allowed_request_companies_context()
         self.ensure_one()
         if self.state != 'activa':
             raise ValidationError(_('Solo se pueden aprobar solicitudes en estado Activa.'))
@@ -506,6 +611,7 @@ class PurchaseRequest(models.Model):
             return f"({amount_text})"
 
     def action_cancel_for_edit(self):
+        self = self._with_allowed_request_companies_context()
         for request in self:
             if request.state not in ('autorizada', 'recibida'):
                 raise ValidationError(_('Solo se pueden cancelar para edición solicitudes Autorizadas o Recibidas.'))
@@ -532,6 +638,7 @@ class PurchaseRequest(models.Model):
             })
 
     def action_process_receipt_from_checklist(self, receiver_user=False, warehouse=False, location=False):
+        self = self._with_allowed_request_companies_context()
         self.ensure_one()
         if self.state != 'autorizada':
             raise ValidationError(_('Solo se pueden procesar recepciones de solicitudes Autorizadas.'))
@@ -641,6 +748,7 @@ class PurchaseRequest(models.Model):
         })
 
     def action_return_from_receipt(self, reason):
+        self = self._with_allowed_request_companies_context()
         self.ensure_one()
         if self.state != 'autorizada':
             raise ValidationError(_('Solo se pueden devolver solicitudes Autorizadas.'))
@@ -674,6 +782,7 @@ class PurchaseRequest(models.Model):
             raise AccessError(_('Los usuarios de almacén no pueden editar solicitudes de compra recibidas.'))
 
     def write(self, vals):
+        self = self._with_allowed_request_companies_context()
         self._check_warehouse_user_can_edit()
         return super().write(vals)
 

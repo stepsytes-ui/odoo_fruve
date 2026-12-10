@@ -17,6 +17,14 @@
         <field name="implied_ids" eval="[(6, 0, [ref('base.group_user')])]"/>
     </record>
 
+    <!-- Grupo Supervisor Multiempresa -->
+    <record id="group_supervisor_multiempresa" model="res.groups">
+        <field name="name">Supervisor multiempresa</field>
+        <field name="category_id" ref="base.module_category_human_resources_employees"/>
+        <field name="comment">Supervisores a cargo de empleados en múltiples empresas con acceso al menú de cambio de empresa.</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user')), (4, ref('base.group_multi_company'))]"/>
+    </record>
+
     <!-- Grupo de Guardias -->
     <record id="group_guardia" model="res.groups">
         <field name="name">Guardias de Seguridad</field>

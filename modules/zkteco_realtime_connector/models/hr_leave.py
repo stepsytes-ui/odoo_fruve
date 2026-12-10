@@ -44,6 +44,11 @@ class HrLeaveCustom(models.Model):
         leave_name_key = self._normalize_leave_type_name(leave.holiday_status_id.name)
         return leave_name_key in {'incapacidad', 'permiso por cumpleanos'}
 
+    def _is_vacation_leave(self, leave):
+        return self._normalize_leave_type_name(
+            leave.holiday_status_id.name
+        ) == 'vacaciones'
+
     @api.model
     def name_search(self, name='', args=None, operator='ilike', limit=100):
         """
@@ -102,7 +107,10 @@ class HrLeaveCustom(models.Model):
             # Filtrar solo permisos que tienen la misma unidad de medida (hora o día)
             # Esto permite tener un permiso de horas y uno de días en el mismo día
             same_unit_conflicts = conflicting_holidays.filtered(
-                lambda h: h.leave_type_request_unit == holiday.leave_type_request_unit
+                lambda h: (
+                    h.leave_type_request_unit == holiday.leave_type_request_unit
+                    and self._is_vacation_leave(h) == self._is_vacation_leave(holiday)
+                )
             )
 
             if same_unit_conflicts:

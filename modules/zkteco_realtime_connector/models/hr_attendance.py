@@ -480,12 +480,23 @@ class HrAttendance(models.Model):
         Punto de extensión para módulos que registran ausencias fuera de
         hr.leave (p.ej. vacaciones dadas de alta directamente en hr.vacation).
         """
-        approved_leave = self.env['hr.leave'].sudo().search([
+        leave_domain = [
             ('employee_id', '=', employee.id),
             ('state', '=', 'validate'),
             ('date_from', '<=', end_utc_str),
             ('date_to', '>=', start_utc_str),
-        ], limit=1)
+        ]
+        approved_leave = self.env['hr.leave'].sudo().search(
+            leave_domain + [('holiday_status_id.name', '!=', 'Vacaciones')],
+            order='date_from desc, id desc',
+            limit=1,
+        )
+        if not approved_leave:
+            approved_leave = self.env['hr.leave'].sudo().search(
+                leave_domain,
+                order='date_from desc, id desc',
+                limit=1,
+            )
         return approved_leave.holiday_status_id.name if approved_leave else False
 
     @api.model

@@ -349,7 +349,7 @@ class HrVacation(models.Model):
         return holiday_dates
 
     def _get_approved_leave_dates(self, date_from, date_to):
-        """Approved non-vacation leave dates that overlap this vacation period."""
+        """Active non-vacation leave dates that overlap this vacation period."""
         self.ensure_one()
         if not self.employee_id or not date_from or not date_to:
             return set()
@@ -364,7 +364,8 @@ class HrVacation(models.Model):
 
         domain = [
             ('employee_id', '=', self.employee_id.id),
-            ('state', 'in', ['validate', 'validate1']),
+            ('state', 'in', ['confirm', 'validate1', 'validate']),
+            ('holiday_status_id.name', '!=', 'Vacaciones'),
             ('date_from', '<=', datetime.combine(date_to + timedelta(days=2), datetime.max.time())),
             ('date_to', '>=', datetime.combine(date_from - timedelta(days=2), datetime.min.time())),
         ]
@@ -384,11 +385,13 @@ class HrVacation(models.Model):
     @api.depends(
         'request_mode',
         'vacation_modality',
+        'employee_id',
         'periodo',
         'dias_correspondientes',
         'paid_duration_days',
         'date_from',
         'date_to',
+        'leave_id',
         'requested_day_ids.requested_date',
         'turno_id',
         'turno_id.turno_name',
@@ -553,8 +556,15 @@ class HrVacation(models.Model):
             ('check_in', '>=', fields.Datetime.to_string(day_start_utc)),
             ('check_in', '<=', fields.Datetime.to_string(day_end_utc)),
         ])
-        if absence_records:
-            absence_records.with_context(skip_attendance_sync=True).write({
+        excluded_dates = self._get_public_holiday_dates(self.date_from, self.date_to)
+        excluded_dates.update(self._get_approved_leave_dates(self.date_from, self.date_to))
+        vacation_absences = absence_records.filtered(
+            lambda attendance: fields.Datetime.context_timestamp(
+                self, attendance.check_in
+            ).date() not in excluded_dates
+        )
+        if vacation_absences:
+            vacation_absences.with_context(skip_attendance_sync=True).write({
                 'punctuality_status': 'leave_vacation',
             })
 

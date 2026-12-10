@@ -629,7 +629,11 @@ class HrVacation(models.Model):
 
     def _apply_vacation_discount(self):
         for record in self:
-            if record.leave_id or record.vacation_days_subtracted or record.state != 'validate':
+            if (
+                (record.leave_id and not record.leave_auto_created)
+                or record.vacation_days_subtracted
+                or record.state != 'validate'
+            ):
                 continue
             if not record.expedient_id:
                 raise ValidationError(_(
@@ -644,7 +648,7 @@ class HrVacation(models.Model):
 
     def _revert_vacation_discount(self):
         for record in self:
-            if record.leave_id or not record.vacation_days_subtracted:
+            if not record.vacation_days_subtracted:
                 continue
             if not record.expedient_id:
                 continue

@@ -414,7 +414,7 @@ class HrLeave(models.Model):
                         'author_id': self.env.user.partner_id.id,
                     })
 
-                elif leave.state == 'refuse' and leave.vacation_days_subtracted:
+                elif leave.state in ['refuse', 'cancel'] and leave.vacation_days_subtracted:
                     days_discounted_now = max(days_requested - advance_days, 0.0)
                     new_used_days = max(expedient.dias_vacaciones_utilizados - days_discounted_now, 0.0)
                     previous_pending_debt = leave._get_pending_advance_debt(expedient)
@@ -427,11 +427,11 @@ class HrLeave(models.Model):
 
                     if advance_days:
                         body = _(
-                            "**Devolución de Vacaciones Automática:** Se devolvieron %.2f días por el rechazo de la solicitud de ausencias #%s. También se revirtieron %.2f días adelantados. Saldo adelantado pendiente actual: %.2f días."
+                            "**Devolución de Vacaciones Automática:** Se devolvieron %.2f días por el rechazo o cancelación de la solicitud de ausencias #%s. También se revirtieron %.2f días adelantados. Saldo adelantado pendiente actual: %.2f días."
                         ) % (days_discounted_now, leave.name, advance_days, new_pending_debt)
                     else:
                         body = _(
-                            "**Devolución de Vacaciones Automática:** Se devolvieron %.2f días por el rechazo de la solicitud de ausencias #%s. Nuevo Saldo Utilizado: %.2f días."
+                            "**Devolución de Vacaciones Automática:** Se devolvieron %.2f días por el rechazo o cancelación de la solicitud de ausencias #%s. Nuevo Saldo Utilizado: %.2f días."
                         ) % (days_discounted_now, leave.name, new_used_days)
 
                     self.env['mail.message'].create({
@@ -439,7 +439,7 @@ class HrLeave(models.Model):
                         'res_id': expedient.id,
                         'message_type': 'notification',
                         'body': body,
-                        'subject': 'Vacaciones Devueltas (Rechazo)',
+                        'subject': 'Vacaciones Devueltas',
                         'author_id': self.env.user.partner_id.id,
                     })
 

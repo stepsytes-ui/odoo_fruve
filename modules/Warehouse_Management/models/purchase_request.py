@@ -533,6 +533,8 @@ class PurchaseRequest(models.Model):
 
     def action_process_receipt_from_checklist(self, receiver_user=False, warehouse=False, location=False):
         self.ensure_one()
+        if self.state != 'autorizada':
+            raise ValidationError(_('Solo se pueden procesar recepciones de solicitudes Autorizadas.'))
         product_lines = self.line_ids.filtered(lambda l: l.line_type != 'servicio')
         if not product_lines:
             raise ValidationError(_('No hay líneas de producto para recibir en esta solicitud.'))
@@ -549,18 +551,27 @@ class PurchaseRequest(models.Model):
                 raise ValidationError(_('La cantidad recibida no puede ser mayor a la solicitada.'))
 
             move_status = line.receipt_status or 'completo'
-            previous_qty = product.qty_on_hand
             inventory_received_qty = 0 if move_status in ('defectuoso', 'faltante') else received_qty
             if inventory_received_qty <= 0:
                 continue
 
-            product.write({
-                'active': True,
-                'inventory_warehouse_id': warehouse.id if warehouse else False,
-                'inventory_location_id': location.id if location else False,
-                'location': location.name if location else False,
-            })
-            self.env['compras.inventory.move'].create({
+            product_vals = {'active': True}
+            selected_warehouse = product.inventory_warehouse_id
+            if not selected_warehouse:
+                selected_warehouse = warehouse
+                product_vals['inventory_warehouse_id'] = warehouse.id if warehouse else False
+            if (
+                location
+                and selected_warehouse == warehouse
+                and not product.inventory_location_id
+            ):
+                product_vals.update({
+                    'inventory_location_id': location.id,
+                    'location': location.name,
+                })
+            product.write(product_vals)
+
+            move = self.env['compras.inventory.move'].create({
                 'company_id': self.company_id.id,
                 'destination_company_id': warehouse.company_id.id if warehouse else self.company_id.id,
                 'movement_date': fields.Datetime.now(),
@@ -572,8 +583,6 @@ class PurchaseRequest(models.Model):
                 'request_line_id': line.id,
                 'quantity': line.quantity,
                 'quantity_done': inventory_received_qty,
-                'previous_qty': previous_qty,
-                'new_qty': previous_qty + inventory_received_qty,
                 'receiver_user_id': receiver.id,
                 'receiver_name': receiver.name,
                 'delivered_by_id': self.env.user.id,
@@ -583,8 +592,8 @@ class PurchaseRequest(models.Model):
                 'notes': line.receipt_notes or self.comments or '',
                 'registered_employee_id': self.env.user.employee_id.id,
                 'registered_by_id': self.env.user.id,
-                'state': 'done',
             })
+            move.action_confirm()
 
         self.write({
             'state': 'recibida',

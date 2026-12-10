@@ -119,6 +119,84 @@ class TestWarehouseAccess(TransactionCase):
         self.assertEqual(self.env['compras.product'].search_count([]), product_count)
         self.assertEqual(self.env['compras.inventory.move'].search_count([]), move_count)
 
+    def test_purchase_receipt_adds_stock_without_replacing_selected_warehouse(self):
+        receiving_warehouse = self.env['compras.warehouse'].create({
+            'name': 'Almacén receptor',
+            'code': 'RECEIPT-TEST',
+            'company_id': self.company.id,
+        })
+        self.product.inventory_warehouse_id = self.warehouse
+        initial_move = self.env['compras.inventory.move'].create({
+            'company_id': self.company.id,
+            'move_type': 'inicial',
+            'product_id': self.product.id,
+            'destination_warehouse_id': self.warehouse.id,
+            'quantity': 10.0,
+            'quantity_done': 10.0,
+        })
+        initial_move.action_confirm()
+
+        request = self.env['purchase.request'].create({
+            'company_id': self.company.id,
+            'warehouse_id': receiving_warehouse.id,
+            'solicitante_id': self.employee.id,
+            'line_ids': [(0, 0, {
+                'warehouse_product_id': self.product.id,
+                'quantity': 5.0,
+                'unit_id': self.env.ref('uom.product_uom_unit').id,
+                'description': self.product.name,
+                'unit_price': 10.0,
+                'received_qty': 5.0,
+            })],
+        })
+        request._approve_with_comments()
+        request.action_process_receipt_from_checklist(
+            self.env.user,
+            receiving_warehouse,
+        )
+
+        receipt_move = request.movement_ids
+        self.assertEqual(self.product.qty_on_hand, 15.0)
+        self.assertEqual(self.product.inventory_warehouse_id, self.warehouse)
+        self.assertEqual(self.product.warehouse_qty_on_hand, 10.0)
+        self.assertEqual(receipt_move.previous_qty, 0.0)
+        self.assertEqual(receipt_move.new_qty, 5.0)
+        stock_by_warehouse = dict(
+            self.env['compras.warehouse.inventory'].search([
+                ('product_id', '=', self.product.id),
+                ('warehouse_id', 'in', [self.warehouse.id, receiving_warehouse.id]),
+            ]).mapped(
+                lambda inventory: (inventory.warehouse_id.id, inventory.quantity)
+            )
+        )
+        self.assertEqual(stock_by_warehouse[self.warehouse.id], 10.0)
+        self.assertEqual(stock_by_warehouse[receiving_warehouse.id], 5.0)
+
+        second_request = self.env['purchase.request'].create({
+            'company_id': self.company.id,
+            'warehouse_id': self.warehouse.id,
+            'solicitante_id': self.employee.id,
+            'line_ids': [(0, 0, {
+                'warehouse_product_id': self.product.id,
+                'quantity': 3.0,
+                'unit_id': self.env.ref('uom.product_uom_unit').id,
+                'description': self.product.name,
+                'unit_price': 10.0,
+                'received_qty': 3.0,
+            })],
+        })
+        second_request._approve_with_comments()
+        second_request.action_process_receipt_from_checklist(
+            self.env.user,
+            self.warehouse,
+        )
+
+        second_receipt_move = second_request.movement_ids
+        self.assertEqual(self.product.qty_on_hand, 18.0)
+        self.assertEqual(self.product.warehouse_qty_on_hand, 13.0)
+        self.assertEqual(second_receipt_move.previous_qty, 10.0)
+        self.assertEqual(second_receipt_move.new_qty, 13.0)
+
     def test_request_access_remains_company_scoped(self):
         other_company = self.env['res.company'].create({'name': 'Otra empresa de prueba'})
         other_warehouse = self.env['compras.warehouse'].create({

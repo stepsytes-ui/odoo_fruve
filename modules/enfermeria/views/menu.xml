@@ -2,7 +2,7 @@
 <odoo>
     <data>
         <menuitem id="menu_enfermeria_root"
-                  name="Enfermería"
+                  name="Seguridad e Higiene"
                   web_icon="enfermeria,static/description/icon.png"
                   sequence="25"
                   groups="enfermeria.group_enfermeria_user,enfermeria.group_enfermeria_manager"/>
@@ -20,5 +20,31 @@
                   action="enfermeria_incidente_action"
                   sequence="20"
                   groups="enfermeria.group_enfermeria_user,enfermeria.group_enfermeria_manager"/>
+
+        <menuitem id="menu_enfermeria_app_root"
+                  name="Enfermería"
+                  web_icon="enfermeria,static/description/icon.png"
+                  sequence="26"
+                  groups="enfermeria.group_enfermeria_user,enfermeria.group_enfermeria_manager"/>
+
+        <menuitem id="menu_enfermeria_atenciones"
+                  name="Atenciones"
+                  parent="menu_enfermeria_app_root"
+                  action="enfermeria_action"
+                  sequence="10"
+                  groups="enfermeria.group_enfermeria_user,enfermeria.group_enfermeria_manager"/>
+
+        <menuitem id="menu_enfermeria_herramientas"
+                  name="Herramientas"
+                  parent="menu_enfermeria_app_root"
+                  sequence="20"
+                  groups="enfermeria.group_enfermeria_manager"/>
+
+        <menuitem id="menu_enfermeria_personal"
+                  name="Personal de Enfermería"
+                  parent="menu_enfermeria_herramientas"
+                  action="enfermeria_personal_action"
+                  sequence="10"
+                  groups="enfermeria.group_enfermeria_manager"/>
     </data>
 </odoo>

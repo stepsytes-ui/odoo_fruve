@@ -1,3 +1,11 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_enfermeria_accidente_user,enfermeria.accidente.user,model_enfermeria_accidente,enfermeria.group_enfermeria_user,1,1,1,0
 access_enfermeria_accidente_manager,enfermeria.accidente.manager,model_enfermeria_accidente,enfermeria.group_enfermeria_manager,1,1,1,1
+access_enfermeria_user,enfermeria.user,model_enfermeria,enfermeria.group_enfermeria_user,1,1,1,0
+access_enfermeria_manager,enfermeria.manager,model_enfermeria,enfermeria.group_enfermeria_manager,1,1,1,1
+access_enfermeria_personal_user,enfermeria.personal.user,model_enfermeria_personal,enfermeria.group_enfermeria_user,1,0,0,0
+access_enfermeria_personal_manager,enfermeria.personal.manager,model_enfermeria_personal,enfermeria.group_enfermeria_manager,1,1,1,1
+access_enfermeria_medicamento_user,enfermeria.medicamento.user,model_enfermeria_medicamento,enfermeria.group_enfermeria_user,1,1,1,0
+access_enfermeria_medicamento_manager,enfermeria.medicamento.manager,model_enfermeria_medicamento,enfermeria.group_enfermeria_manager,1,1,1,1
+access_enfermeria_tratamiento_line_user,enfermeria.tratamiento.line.user,model_enfermeria_tratamiento_line,enfermeria.group_enfermeria_user,1,1,1,1
+access_enfermeria_tratamiento_line_manager,enfermeria.tratamiento.line.manager,model_enfermeria_tratamiento_line,enfermeria.group_enfermeria_manager,1,1,1,1

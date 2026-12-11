@@ -4,11 +4,13 @@
         <record id="group_enfermeria_user" model="res.groups">
             <field name="name">Enfermería Usuario</field>
             <field name="comment">Puede registrar y consultar accidentes</field>
+            <field name="implied_ids" eval="[(4, ref('hr.group_hr_user')), (4, ref('employee_modifications.group_hr_read_employees'))]"/>
         </record>
 
         <record id="group_enfermeria_manager" model="res.groups">
             <field name="name">Enfermería Administrador</field>
             <field name="comment">Acceso completo al módulo de enfermería</field>
+            <field name="implied_ids" eval="[(4, ref('enfermeria.group_enfermeria_user'))]"/>
         </record>
     </data>
 </odoo>

@@ -204,6 +204,7 @@
             <field name="model">purchase.request</field>
             <field name="arch" type="xml">
                 <search string="Buscar Solicitudes de Compra">
+                    <field name="first_line_description" string="Descripción" filter_domain="[('line_ids.description', 'ilike', self)]"/>
                     <field name="name" string="Folio" filter_domain="[('name', 'ilike', self)]"/>
                     <field name="solicitante_id" string="Solicitante" filter_domain="[('solicitante_id', '=', self)]"/>
                     <field name="department_id" string="Departamento" filter_domain="[('department_id', '=', self)]"/>

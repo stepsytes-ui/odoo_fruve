@@ -34,6 +34,16 @@ class AttendanceReportWizard(models.TransientModel):
         required=True,
         default='range',
     )
+    report_mode = fields.Selection(
+        [
+            ('all', 'Asistencia completa'),
+            ('late', 'Retardos, salidas anticipadas y faltas'),
+        ],
+        string='Tipo de Reporte',
+        required=True,
+        default='all',
+        help='El modo Retardos solo muestra empleados con al menos una falta, retardo o salida anticipada en el periodo.',
+    )
     open_from_employee = fields.Boolean(
         string='Abierto desde Empleado',
         default=lambda self: bool(self.env.context.get('default_open_from_employee', False)),
@@ -103,6 +113,11 @@ class AttendanceReportWizard(models.TransientModel):
 
         if not open_from_employee:
             defaults['period_mode'] = 'range'
+            defaults['report_mode'] = (
+                self.env.context.get('default_report_mode')
+                or defaults.get('report_mode')
+                or 'all'
+            )
 
         if not employee_id:
             return defaults
@@ -403,10 +418,23 @@ class AttendanceReportWizard(models.TransientModel):
         rows = []
         for employee in employees:
             cells = {}
+            has_late_report_incident = False
             for date_obj in date_list:
-                cells[date_obj] = self._get_cell_data_for_employee_date(
+                cell = self._get_cell_data_for_employee_date(
                     employee, date_obj, COMPANY_TZ, Attendance
                 )
+                if self.report_mode == 'late':
+                    cell = self._apply_late_report_rules(
+                        cell, employee, date_obj, COMPANY_TZ, Attendance
+                    )
+                    has_late_report_incident = (
+                        has_late_report_incident
+                        or bool(cell.get('incident_type'))
+                    )
+                cells[date_obj] = cell
+
+            if self.report_mode == 'late' and not has_late_report_incident:
+                continue
 
             payable_days = None
             payable_days_url = ''
@@ -450,6 +478,11 @@ class AttendanceReportWizard(models.TransientModel):
                 'observation': observation,
             })
 
+        if not rows:
+            raise ValueError(
+                _('No se encontraron empleados con retardos, salidas anticipadas o faltas en el periodo seleccionado.')
+            )
+
         return {
             'date_list': date_list,
             'day_names': day_names,
@@ -459,6 +492,7 @@ class AttendanceReportWizard(models.TransientModel):
             'company': report_company,
             'company_tz': COMPANY_TZ,
             'show_neto_total': show_neto_total,
+            'report_mode': self.report_mode,
         }
 
     def _build_preview_html(self):
@@ -470,6 +504,12 @@ class AttendanceReportWizard(models.TransientModel):
         date_from = data['date_from']
         date_to = data['date_to']
         show_neto_total = data.get('show_neto_total', False)
+        late_report_mode = data.get('report_mode') == 'late'
+        report_title = (
+            'Reporte de Retardos, Salidas Anticipadas y Faltas'
+            if late_report_mode
+            else 'Reporte de Asistencia'
+        )
 
         def cell_style(color, font_color, bold):
             styles = [
@@ -497,7 +537,7 @@ class AttendanceReportWizard(models.TransientModel):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Vista Previa Asistencia {esc(str(date_from))} – {esc(str(date_to))}</title>
+<title>Vista Previa {esc(report_title)} {esc(str(date_from))} – {esc(str(date_to))}</title>
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: Arial, sans-serif; font-size: 13px; background: #f0f2f5; }}
@@ -604,14 +644,14 @@ class AttendanceReportWizard(models.TransientModel):
 </head>
 <body>
 <div class="toolbar">
-  <h2>&#128203; Vista Previa &mdash; Reporte de Asistencia</h2>
+  <h2>&#128203; Vista Previa &mdash; {esc(report_title)}</h2>
   <span class="meta">{esc(str(date_from))} al {esc(str(date_to))} &bull; {len(rows)} empleado(s)</span>
   <a class="btn btn-primary" href="/attendance/report/download/{self.id}">&#11015; Descargar Excel</a>
 </div>
 <div class="legend">
   <strong>Leyenda:</strong>
   <div class="legend-item"><span class="lswatch" style="background:#00B050"></span>Asistencia</div>
-  <div class="legend-item"><span class="lswatch" style="background:#FF0000"></span>Falta</div>
+  <div class="legend-item"><span class="lswatch" style="background:#FF0000"></span>{'Falta / Retardo / Salida anticipada' if late_report_mode else 'Falta'}</div>
   <div class="legend-item"><span class="lswatch" style="background:#FFC000"></span>Incapacidad</div>
   <div class="legend-item"><span class="lswatch" style="background:#FFC7CE"></span><span style="color:#FF6600">Permiso</span></div>
   <div class="legend-item"><span class="lswatch" style="background:#4472C4"></span>Festivo</div>
@@ -1107,7 +1147,7 @@ class AttendanceReportWizard(models.TransientModel):
 
         wb = Workbook()
         ws = wb.active
-        ws.title = 'Reporte de Asistencia'
+        ws.title = 'Retardos y Faltas' if self.report_mode == 'late' else 'Reporte de Asistencia'
 
         header_fill = PatternFill(start_color='4472C4', end_color='4472C4', fill_type='solid')
         header_font = Font(bold=True, color='FFFFFF')
@@ -1223,8 +1263,125 @@ class AttendanceReportWizard(models.TransientModel):
         if not safe_company_name:
             safe_company_name = 'Empresa'
 
-        filename = f'Reporte_Asistencia_{safe_company_name}_{date_from}_{date_to}.xlsx'
+        report_prefix = 'Reporte_Retardos' if self.report_mode == 'late' else 'Reporte_Asistencia'
+        filename = f'{report_prefix}_{safe_company_name}_{date_from}_{date_to}.xlsx'
         return output.getvalue(), filename
+
+    def _get_expected_shift_bounds(self, employee, target_date, company_tz):
+        """Retorna las horas esperadas de entrada y salida para una fecha local."""
+        shift = employee.sudo().turno_id
+        if not shift:
+            return None, None
+
+        shift_in_config, shift_out_config = shift.get_times_for_date(target_date)
+        if not shift_in_config or not shift_out_config:
+            return None, None
+
+        fixed_tz = pytz.timezone(FIXED_DEVICE_TIMEZONE_NAME)
+
+        def configured_time(value):
+            configured_dt = (
+                fields.Datetime.from_string(value)
+                if isinstance(value, str)
+                else value
+            )
+            if not configured_dt:
+                return None
+            if configured_dt.tzinfo is None:
+                configured_dt = pytz.utc.localize(configured_dt)
+            return configured_dt.astimezone(fixed_tz).time()
+
+        shift_in_time = configured_time(shift_in_config)
+        shift_out_time = configured_time(shift_out_config)
+        if not shift_in_time or not shift_out_time:
+            return None, None
+
+        expected_in = company_tz.localize(datetime.combine(target_date, shift_in_time))
+        expected_out = company_tz.localize(datetime.combine(target_date, shift_out_time))
+        if shift_out_time <= shift_in_time:
+            expected_out += timedelta(days=1)
+
+        return expected_in, expected_out
+
+    def _apply_late_report_rules(self, cell, employee, target_date, company_tz, Attendance):
+        """Marca y clasifica incidencias sin alterar permisos ni otros estados."""
+        marked_cell = dict(cell)
+        marked_cell['incident_type'] = False
+
+        if (cell.get('text') or '').strip() == 'Falta':
+            marked_cell['incident_type'] = 'absence'
+            return marked_cell
+
+        # Los permisos, incapacidades, festivos, descansos y finiquitos no se
+        # reinterpretan aunque también existan checadas relacionadas.
+        if cell.get('color') != '00B050':
+            return marked_cell
+
+        start_local = company_tz.localize(datetime.combine(target_date, time.min))
+        end_local = company_tz.localize(datetime.combine(target_date, time.max))
+        attendances = Attendance.search([
+            ('employee_id', '=', employee.id),
+            ('check_in', '>=', fields.Datetime.to_string(start_local.astimezone(pytz.utc))),
+            ('check_in', '<=', fields.Datetime.to_string(end_local.astimezone(pytz.utc))),
+            ('punctuality_status', 'in', [
+                'on_time', 'late', 'LunchS', 'LunchE', 'end', 'overtime', 'n/a'
+            ]),
+        ], order='check_in asc')
+
+        is_late = bool(attendances and attendances[0].punctuality_status == 'late')
+        is_early_departure = False
+        report_today = datetime.now(company_tz).date()
+        expected_in, expected_out = self._get_expected_shift_bounds(
+            employee, target_date, company_tz
+        )
+
+        if attendances and expected_out:
+            closed_attendances = attendances.filtered(lambda att: bool(att.check_out))
+            latest_attendance = attendances[-1]
+            actual_departure = None
+            if closed_attendances and (
+                latest_attendance.check_out or target_date < report_today
+            ):
+                checkout_values = [
+                    att.check_out
+                    if att.check_out.tzinfo
+                    else pytz.utc.localize(att.check_out)
+                    for att in closed_attendances
+                ]
+                actual_departure = max(checkout_values).astimezone(company_tz)
+
+            if not latest_attendance.check_out and target_date < report_today:
+                departure_check_in = latest_attendance.check_in
+                if departure_check_in.tzinfo is None:
+                    departure_check_in = pytz.utc.localize(departure_check_in)
+                actual_departure = max(
+                    actual_departure,
+                    departure_check_in.astimezone(company_tz),
+                ) if actual_departure else departure_check_in.astimezone(company_tz)
+
+            is_early_departure = bool(
+                actual_departure
+                and actual_departure < expected_out
+                and actual_departure >= expected_in
+            )
+
+        if not is_late and not is_early_departure:
+            return marked_cell
+
+        labels = []
+        if is_late:
+            labels.append('Retardo')
+        if is_early_departure:
+            labels.append('Salida anticipada')
+
+        marked_cell.update({
+            'text': '\n'.join([' / '.join(labels), marked_cell.get('text') or '']),
+            'color': 'FF0000',
+            'font_color': 'FFFFFF',
+            'bold': True,
+            'incident_type': 'late' if is_late else 'early_departure',
+        })
+        return marked_cell
 
     def _format_local_time(self, local_dt, include_seconds=True):
         """Formatea un datetime local según el formato seleccionado (24h o 12h AM/PM)."""

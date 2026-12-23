@@ -12,6 +12,7 @@
                         <group>
                             <field name="company_id" readonly="1" />
                             <field name="period_mode" widget="radio" invisible="not open_from_employee" />
+                            <field name="report_mode" widget="radio" />
                             <field name="date_from" invisible="open_from_employee and period_mode == 'full'" />
                             <field name="date_to" invisible="open_from_employee and period_mode == 'full'" />
                             <field name="time_format" widget="radio" />
@@ -40,7 +41,15 @@
             <field name="res_model">attendance.report.wizard</field>
             <field name="view_mode">form</field>
             <field name="target">new</field>
-            <field name="context">{'default_open_from_employee': False, 'default_period_mode': 'range'}</field>
+            <field name="context">{'default_open_from_employee': False, 'default_period_mode': 'range', 'default_report_mode': 'all'}</field>
+        </record>
+
+        <record id="attendance_late_report_wizard_action" model="ir.actions.act_window">
+            <field name="name">Retardos</field>
+            <field name="res_model">attendance.report.wizard</field>
+            <field name="view_mode">form</field>
+            <field name="target">new</field>
+            <field name="context">{'default_open_from_employee': False, 'default_period_mode': 'range', 'default_report_mode': 'late'}</field>
         </record>
     </data>
 </odoo>

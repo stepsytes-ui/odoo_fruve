@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <record id="view_employee_evaluation_list" model="ir.ui.view">
+            <field name="name">employee.evaluation.list</field>
+            <field name="model">employee.evaluation</field>
+            <field name="arch" type="xml">
+                <list string="Evaluaciones de Desempeño"
+                      default_order="evaluation_start_date desc, id desc">
+                    <field name="name"/>
+                    <field name="biometric_id" string="No. empleado"/>
+                    <field name="employee_id"/>
+                    <field name="job_id"/>
+                    <field name="evaluation_start_date"/>
+                    <field name="evaluation_end_date"/>
+                    <field name="total_points" string="Puntos"/>
+                    <field name="obtained_percentage" string="% obtenido"/>
+                    <field name="state" string="Estado" widget="badge"
+                           decoration-success="state == 'approved'"
+                           decoration-danger="state == 'rejected'"
+                           decoration-warning="state == 'submitted'"
+                           decoration-muted="state == 'draft'"/>
+                </list>
+            </field>
+        </record>
+
+        <record id="view_employee_evaluation_search" model="ir.ui.view">
+            <field name="name">employee.evaluation.search</field>
+            <field name="model">employee.evaluation</field>
+            <field name="arch" type="xml">
+                <search string="Buscar evaluaciones">
+                    <field name="name"/>
+                    <field name="employee_id"/>
+                    <field name="biometric_id"/>
+                    <field name="job_id"/>
+                    <field name="department_id"/>
+                    <field name="evaluation_start_date"/>
+                    <filter string="Aprobadas por RH" name="state_approved"
+                            domain="[('state', '=', 'approved')]"/>
+                    <filter string="Solicitudes enviadas" name="state_submitted"
+                            domain="[('state', '=', 'submitted')]"/>
+                    <filter string="Rechazadas por RH" name="state_rejected"
+                            domain="[('state', '=', 'rejected')]"/>
+                    <filter string="Cumplen calificación" name="approved"
+                            domain="[('approved', '=', True)]"/>
+                    <filter string="No cumplen calificación" name="not_approved"
+                            domain="[('approved', '=', False)]"/>
+                    <group expand="0" string="Agrupar por">
+                        <filter string="Empleado" name="group_employee"
+                                context="{'group_by': 'employee_id'}"/>
+                        <filter string="Puesto" name="group_job"
+                                context="{'group_by': 'job_id'}"/>
+                        <filter string="Departamento" name="group_department"
+                                context="{'group_by': 'department_id'}"/>
+                        <filter string="Fecha inicial" name="group_start_date"
+                                context="{'group_by': 'evaluation_start_date'}"/>
+                    </group>
+                </search>
+            </field>
+        </record>
+
+        <record id="view_employee_evaluation_form" model="ir.ui.view">
+            <field name="name">employee.evaluation.form</field>
+            <field name="model">employee.evaluation</field>
+            <field name="arch" type="xml">
+                <form string="Evaluación de desempeño">
+                    <header>
+                        <button name="action_submit"
+                                string="Enviar solicitud"
+                                type="object"
+                                class="btn-primary"
+                                invisible="state != 'draft'"/>
+                        <button name="action_approve"
+                                string="Aprobar"
+                                type="object"
+                                class="btn-success"
+                                groups="hr.group_hr_user"
+                                invisible="state != 'submitted'"/>
+                        <button name="action_reject"
+                                string="Rechazar"
+                                type="object"
+                                class="btn-danger"
+                                groups="hr.group_hr_user"
+                                invisible="state != 'submitted'"/>
+                        <button name="action_reset_to_draft"
+                                string="Volver a borrador"
+                                type="object"
+                                class="btn-warning"
+                                groups="hr.group_hr_user"
+                                invisible="state in ['draft', 'submitted']"/>
+                        <button name="action_print_evaluation"
+                                type="object"
+                                string="Imprimir PDF"
+                                class="btn-secondary"
+                                icon="fa-print"/>
+                        <field name="state" widget="statusbar"
+                               statusbar_visible="draft,submitted,approved,rejected"/>
+                    </header>
+                    <sheet>
+                        <div class="oe_title">
+                            <h1>Evaluación de desempeño</h1>
+                            <h2>
+                                <field name="name" readonly="1"/>
+                            </h2>
+                        </div>
+
+                        <group>
+                            <field name="employee_id"
+                                   placeholder="Seleccione al colaborador"
+                                   options="{'no_create': True}"/>
+                            <field name="job_id" readonly="1"/>
+                            <field name="registered_by_id" readonly="1"/>
+                        </group>
+                        <group>
+                            <group>
+                                <field name="evaluation_period"/>
+                            </group>
+                            <group>
+                                <field name="evaluation_start_date"/>
+                                <field name="evaluation_end_date"/>
+                            </group>
+                        </group>
+
+                        <div class="alert alert-info mb-3" role="status">
+                            Esta evaluación debe ser aplicada por el jefe inmediato del
+                            colaborador y explicada al mismo para conocimiento de su
+                            desempeño inicial con los resultados obtenidos.
+                        </div>
+
+                        <group string="Datos de identificación">
+                            <group>
+                                <field name="biometric_id" readonly="1"/>
+                                <field name="employee_name" readonly="1"/>
+                                <field name="job_id" readonly="1" string="Puesto"/>
+                                <field name="admission_date" readonly="1"/>
+                            </group>
+                            <group>
+                                <field name="department_id" readonly="1"/>
+                                <field name="work_location_id" readonly="1" string="Oficina"/>
+                                <field name="area_id" readonly="1"/>
+                            </group>
+                        </group>
+
+                        <group string="Factores de evaluación">
+                            <group string="Social laboral" colspan="2">
+                                <div class="text-muted mb-2" colspan="2">
+                                    Supervisión: califica el desempeño observado del nuevo
+                                    colaborador, en el mes de trabajo.
+                                </div>
+                                <field name="social_line_ids" nolabel="1" colspan="2">
+                                    <list editable="bottom" create="0" delete="0">
+                                        <field name="sequence" column_invisible="1"/>
+                                        <field name="name" string="Escala" readonly="1" width="40%"/>
+                                        <field name="excellent" string="Excelente (10)" width="15%"/>
+                                        <field name="good" string="Bien (8)" width="15%"/>
+                                        <field name="regular" string="Regular (7)" width="15%"/>
+                                        <field name="deficient" string="Deficiente (5)" width="15%"/>
+                                    </list>
+                                </field>
+                                <field name="social_subtotal" readonly="1" string="Subtotal SOCIAL-LABORAL (puntos)"/>
+                            </group>
+
+                            <group string="Controles administrativos" colspan="2">
+                                <div class="text-muted mb-2" colspan="2">
+                                    Supervisión: califica el desempeño observado del nuevo
+                                    colaborador, en el mes de trabajo.
+                                </div>
+                                <field name="administrative_line_ids" nolabel="1" colspan="2">
+                                    <list editable="bottom" create="0" delete="0">
+                                        <field name="sequence" column_invisible="1"/>
+                                        <field name="name" string="Escala" readonly="1" width="40%"/>
+                                        <field name="excellent" string="Excelente (10)" width="15%"/>
+                                        <field name="good" string="Bien (8)" width="15%"/>
+                                        <field name="regular" string="Regular (7)" width="15%"/>
+                                        <field name="deficient" string="Deficiente (5)" width="15%"/>
+                                    </list>
+                                </field>
+                                <field name="administrative_subtotal" readonly="1"
+                                       string="Subtotal CONTROLES ADMINISTRATIVOS (puntos)"/>
+                            </group>
+
+                            <group string="Responsabilidades" colspan="2">
+                                <div class="text-muted mb-2" colspan="2">
+                                    Supervisión: califica el desempeño observado del nuevo
+                                    colaborador, en el mes de trabajo.
+                                </div>
+                                <field name="responsibility_line_ids" nolabel="1" colspan="2">
+                                    <list editable="bottom" create="0" delete="0">
+                                        <field name="sequence" column_invisible="1"/>
+                                        <field name="name" string="Escala" readonly="1" width="40%"/>
+                                        <field name="excellent" string="Excelente (10)" width="15%"/>
+                                        <field name="good" string="Bien (8)" width="15%"/>
+                                        <field name="regular" string="Regular (7)" width="15%"/>
+                                        <field name="deficient" string="Deficiente (5)" width="15%"/>
+                                    </list>
+                                </field>
+                                <field name="responsibility_subtotal" readonly="1"
+                                       string="Subtotal RESPONSABILIDADES (puntos)"/>
+                            </group>
+
+                            <group string="Para puestos que usan uniforme" colspan="2">
+                                <field name="uniform_applies" widget="boolean_toggle"/>
+                                <field name="uniform_line_ids" nolabel="1" colspan="2"
+                                       invisible="not uniform_applies">
+                                    <list editable="bottom" create="0" delete="0">
+                                        <field name="sequence" column_invisible="1"/>
+                                        <field name="name" readonly="1" string="Factor" width="40%"/>
+                                        <field name="excellent" string="Excelente (10)" width="15%"/>
+                                        <field name="good" string="Bien (8)" width="15%"/>
+                                        <field name="regular" string="Regular (7)" width="15%"/>
+                                        <field name="deficient" string="Deficiente (5)" width="15%"/>
+                                    </list>
+                                </field>
+                                <field name="uniform_subtotal" readonly="1"
+                                       string="Subtotal CONTROLES ADMINISTRATIVOS (puntos)"
+                                       invisible="not uniform_applies"/>
+                            </group>
+
+                            <group string="Específicas del puesto" colspan="2">
+                                <div class="text-muted mb-2" colspan="2">
+                                    Supervisión: califica el desempeño observado del nuevo
+                                    colaborador, en el mes de trabajo.
+                                </div>
+                                <field name="position_line_ids" nolabel="1" colspan="2">
+                                    <list editable="bottom" create="0" delete="0">
+                                        <field name="sequence" column_invisible="1"/>
+                                        <field name="name" string="Escala" readonly="1" width="40%"/>
+                                        <field name="excellent" string="Excelente (10)" width="15%"/>
+                                        <field name="good" string="Bien (8)" width="15%"/>
+                                        <field name="regular" string="Regular (7)" width="15%"/>
+                                        <field name="deficient" string="Deficiente (5)" width="15%"/>
+                                    </list>
+                                </field>
+                                <field name="position_subtotal" readonly="1"
+                                       string="Subtotal ESPECÍFICAS DEL PUESTO (puntos)"/>
+                            </group>
+
+                            <group string="Para puestos que aplica check list de entrenamiento" colspan="2">
+                                <field name="training_checklist_applies" widget="boolean_toggle"/>
+                                <field name="training_line_ids" nolabel="1" colspan="2"
+                                       invisible="not training_checklist_applies">
+                                    <list editable="bottom" create="0" delete="0">
+                                        <field name="sequence" column_invisible="1"/>
+                                        <field name="name" readonly="1" string="Factor" width="40%"/>
+                                        <field name="excellent" string="Excelente (10)" width="15%"/>
+                                        <field name="good" string="Bien (8)" width="15%"/>
+                                        <field name="regular" string="Regular (7)" width="15%"/>
+                                        <field name="deficient" string="Deficiente (5)" width="15%"/>
+                                    </list>
+                                </field>
+                                <field name="training_subtotal" readonly="1"
+                                       string="Subtotal ESPECÍFICAS DEL PUESTO (puntos)"
+                                       invisible="not training_checklist_applies"/>
+                            </group>
+                        </group>
+
+                        <group string="Resultado final">
+                            <group>
+                                <field name="minimum_score" readonly="1"
+                                       string="Calificación mínima para aprobar (%)"/>
+                                <field name="total_points" readonly="1" string="Total de puntos"/>
+                                <field name="maximum_points" readonly="1"/>
+                            </group>
+                            <group>
+                                <field name="obtained_percentage" readonly="1"
+                                       string="Porcentaje obtenido (%)"/>
+                                <field name="approved" readonly="1" widget="boolean_toggle"/>
+                            </group>
+                        </group>
+                        <group>
+                            <field name="comments" placeholder="Ingrese comentarios de la evaluación..."/>
+                        </group>
+
+                        <group string="Condiciones del área de trabajo">
+                            <field name="received_job_description" widget="radio"
+                                   options="{'horizontal': true}"/>
+                            <field name="received_materials" widget="radio"
+                                   options="{'horizontal': true}"/>
+                            <field name="assigned_workplace" widget="radio"
+                                   options="{'horizontal': true}"/>
+                            <field name="workplace_comments"
+                                   placeholder="Comentarios sobre las condiciones del área..."/>
+                            <field name="general_observations"
+                                   placeholder="Observaciones generales del jefe inmediato..."/>
+                        </group>
+
+                        <group string="Decisión sobre el colaborador">
+                            <field name="continue_evaluation" widget="radio"
+                                   options="{'horizontal': true}"/>
+                            <field name="continue_evaluation_reason"
+                                   invisible="continue_evaluation != 'yes'"
+                                   required="continue_evaluation == 'yes'"/>
+                            <field name="terminate_employee" widget="radio"
+                                   options="{'horizontal': true}"/>
+                            <field name="terminate_employee_reason"
+                                   invisible="terminate_employee != 'yes'"
+                                   required="terminate_employee == 'yes'"/>
+                            <field name="permanent_contract" widget="radio"
+                                   options="{'horizontal': true}"/>
+                            <field name="permanent_contract_reason"/>
+                        </group>
+                        <group string="Información de aprobación"
+                               invisible="state != 'rejected'">
+                            <field name="rejection_reason" readonly="1"/>
+                        </group>
+                    </sheet>
+                    <chatter reload_on_follower="True"/>
+                </form>
+            </field>
+        </record>
+
+        <record id="action_employee_evaluation" model="ir.actions.act_window">
+            <field name="name">Evaluaciones de Desempeño</field>
+            <field name="res_model">employee.evaluation</field>
+            <field name="view_mode">list,form</field>
+            <field name="search_view_id" ref="view_employee_evaluation_search"/>
+            <field name="help" type="html">
+                <p class="o_view_nocontent_smiling_face">
+                    Registre la primera evaluación de desempeño del colaborador.
+                </p>
+            </field>
+        </record>
+
+    </data>
+</odoo>

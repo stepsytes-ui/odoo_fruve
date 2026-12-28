@@ -1,0 +1,464 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="paperformat_employee_evaluation" model="report.paperformat">
+        <field name="name">Evaluación de Desempeño A4</field>
+        <field name="default" eval="False"/>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">10</field>
+        <field name="margin_bottom">14</field>
+        <field name="margin_left">10</field>
+        <field name="margin_right">10</field>
+        <field name="header_spacing">0</field>
+        <field name="header_line" eval="False"/>
+        <field name="dpi">96</field>
+        <field name="disable_shrinking" eval="True"/>
+    </record>
+
+    <record id="report_employee_evaluation" model="ir.actions.report">
+        <field name="name">Evaluación de Desempeño</field>
+        <field name="model">employee.evaluation</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">employee_modifications.employee_evaluation_report_template</field>
+        <field name="report_file">employee_modifications.employee_evaluation_report_template</field>
+        <field name="binding_model_id" ref="employee_modifications.model_employee_evaluation"/>
+        <field name="binding_type">report</field>
+        <field name="print_report_name">'Evaluacion_Desempeno_%s' % (object.biometric_id or object.id)</field>
+        <field name="paperformat_id" ref="employee_modifications.paperformat_employee_evaluation"/>
+    </record>
+
+    <template id="employee_evaluation_factor_table">
+        <table class="evaluation-matrix">
+            <thead>
+                <tr>
+                    <th rowspan="2" class="factor-column">Escala</th>
+                    <th>Excelente</th>
+                    <th>Bien</th>
+                    <th>Regular</th>
+                    <th>Deficiente</th>
+                </tr>
+                <tr>
+                    <th>10</th>
+                    <th>8</th>
+                    <th>7</th>
+                    <th>5</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr t-foreach="lines" t-as="line">
+                    <td class="factor-text" t-esc="line.name"/>
+                    <td class="mark" t-esc="'X' if line.excellent else ''"/>
+                    <td class="mark" t-esc="'X' if line.good else ''"/>
+                    <td class="mark" t-esc="'X' if line.regular else ''"/>
+                    <td class="mark" t-esc="'X' if line.deficient else ''"/>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="employee_evaluation_report_template">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="evaluation">
+                <t t-set="company" t-value="evaluation.company_id"/>
+                <div class="article"
+                     t-att-data-oe-model="evaluation._name"
+                     t-att-data-oe-id="evaluation.id"
+                     t-att-data-oe-lang="evaluation.env.context.get('lang')">
+                    <style>
+                        .employee-evaluation-report {
+                            color: #1f2933;
+                            font-family: Arial, sans-serif;
+                            font-size: 8.5pt;
+                        }
+                        .evaluation-company-header {
+                            border-collapse: collapse;
+                            margin-bottom: 12px;
+                            width: 100%;
+                        }
+                        .evaluation-company-header td {
+                            border: 0;
+                            padding: 0;
+                            vertical-align: middle;
+                        }
+                        .evaluation-company-logo {
+                            max-height: 42px;
+                            max-width: 130px;
+                        }
+                        .evaluation-company-address {
+                            font-size: 7.5pt;
+                            line-height: 1.15;
+                            text-align: right;
+                        }
+                        .evaluation-company-address p {
+                            margin: 0;
+                        }
+                        .employee-evaluation-report h1 {
+                            border-bottom: 2px solid #4b7b3f;
+                            color: #29451f;
+                            font-size: 15pt;
+                            font-weight: bold;
+                            margin: 12px 0 8px;
+                            padding-bottom: 4px;
+                            text-align: center;
+                            text-transform: uppercase;
+                        }
+                        .employee-evaluation-report h2 {
+                            background: #4b7b3f;
+                            color: white;
+                            font-size: 9.5pt;
+                            font-weight: bold;
+                            margin: 7px 0 3px;
+                            padding: 3px 6px;
+                            text-transform: uppercase;
+                        }
+                        .employee-evaluation-report h3 {
+                            background: #dfead9;
+                            color: #29451f;
+                            font-size: 9pt;
+                            font-weight: bold;
+                            margin: 5px 0 2px;
+                            padding: 2px 6px;
+                            text-transform: uppercase;
+                        }
+                        .employee-evaluation-report p {
+                            margin: 0 0 3px;
+                        }
+                        .evaluation-info, .evaluation-matrix, .evaluation-questions {
+                            border-collapse: collapse;
+                            width: 100%;
+                        }
+                        .evaluation-info td, .evaluation-questions td,
+                        .evaluation-info th, .evaluation-questions th {
+                            border: 1px solid #73806d;
+                            padding: 2px 4px;
+                            vertical-align: top;
+                            font-size: 8pt;
+                            line-height: 1.15;
+                        }
+                        .evaluation-info th, .evaluation-questions th {
+                            background: #eef3eb;
+                            font-weight: bold;
+                            width: 21%;
+                        }
+                        .evaluation-matrix th, .evaluation-matrix td {
+                            border: 1px solid #64725e;
+                            padding: 1px 3px;
+                            text-align: center;
+                            vertical-align: middle;
+                            font-size: 8pt;
+                            line-height: 1.1;
+                        }
+                        .evaluation-matrix th {
+                            background: #dfead9;
+                            color: #29451f;
+                            font-weight: bold;
+                        }
+                        .evaluation-matrix .factor-column {
+                            width: 52%;
+                        }
+                        .evaluation-matrix .factor-text {
+                            text-align: left;
+                        }
+                        .evaluation-matrix .mark {
+                            font-size: 9pt;
+                            font-weight: bold;
+                        }
+                        .evaluation-note {
+                            background: #f6f9f4;
+                            border-left: 4px solid #4b7b3f;
+                            margin: 4px 0 6px;
+                            padding: 4px 6px;
+                            text-align: justify;
+                        }
+                        .evaluation-subtotal {
+                            font-size: 8pt;
+                            font-weight: bold;
+                            margin: 3px 0 5px;
+                            text-align: right;
+                        }
+                        .evaluation-text-box {
+                            border: 1px solid #73806d;
+                            min-height: 34px;
+                            padding: 5px;
+                            white-space: pre-wrap;
+                        }
+                        .evaluation-signatures {
+                            margin-top: 42px;
+                            width: 100%;
+                        }
+                        .evaluation-signatures td {
+                            border: 0;
+                            padding: 24px 12px 0;
+                            text-align: center;
+                            width: 50%;
+                        }
+                        .signature-rule {
+                            border-top: 1px solid #333;
+                            margin-bottom: 3px;
+                            width: 100%;
+                        }
+                        .avoid-break {
+                            page-break-inside: avoid;
+                        }
+                    </style>
+
+                    <div class="page employee-evaluation-report">
+                        <table class="evaluation-company-header">
+                            <tr>
+                                <td>
+                                    <img t-if="company.logo"
+                                         class="evaluation-company-logo"
+                                         t-att-src="image_data_uri(company.logo)"
+                                         alt="Logo de la empresa"/>
+                                </td>
+                                <td class="evaluation-company-address">
+                                    <span t-if="company.is_company_details_empty"
+                                          t-field="company.partner_id"
+                                          t-options='{"widget": "contact", "fields": ["address", "name"], "no_marker": true}'/>
+                                    <span t-else="" t-field="company.company_details"/>
+                                </td>
+                            </tr>
+                        </table>
+                        <h1>Evaluación de desempeño</h1>
+
+                        <table class="evaluation-info">
+                            <tr>
+                                <th>Puesto del empleado</th>
+                                <td t-esc="evaluation.job_id.name or 'N/A'"/>
+                                <th>Periodo de evaluación</th>
+                                <td t-esc="evaluation.evaluation_period"/>
+                            </tr>
+                            <tr>
+                                <th>Fecha inicial</th>
+                                <td t-esc="evaluation.evaluation_start_date.strftime('%d/%m/%Y')"/>
+                                <th>Fecha final</th>
+                                <td t-esc="evaluation.evaluation_end_date.strftime('%d/%m/%Y')"/>
+                            </tr>
+                        </table>
+
+                        <div class="evaluation-note">
+                            Esta evaluación debe ser aplicada por el jefe inmediato del
+                            colaborador y explicada al mismo para conocimiento de su
+                            desempeño inicial con los resultados obtenidos.
+                        </div>
+
+                        <h2>Datos de identificación</h2>
+                        <table class="evaluation-info">
+                            <tr>
+                                <th>No. de empleado</th>
+                                <td t-esc="evaluation.biometric_id or ''"/>
+                                <th>Nombre del colaborador</th>
+                                <td t-esc="evaluation.employee_name or ''"/>
+                            </tr>
+                            <tr>
+                                <th>Puesto</th>
+                                <td t-esc="evaluation.job_id.name or 'N/A'"/>
+                                <th>Fecha ingreso</th>
+                                <td t-esc="evaluation.admission_date.strftime('%d/%m/%Y') if evaluation.admission_date else 'N/A'"/>
+                            </tr>
+                            <tr>
+                                <th>Departamento</th>
+                                <td t-esc="evaluation.department_id.name or 'N/A'"/>
+                                <th>Oficina</th>
+                                <td t-esc="evaluation.work_location_id.name or 'N/A'"/>
+                            </tr>
+                            <tr>
+                                <th>Área</th>
+                                <td t-esc="evaluation.area_id.name or 'N/A'"/>
+                                <th>Empresa</th>
+                                <td t-esc="company.name or ''"/>
+                            </tr>
+                        </table>
+
+                        <h2>Factores de evaluación</h2>
+                        <div class="avoid-break">
+                            <h3>Social laboral</h3>
+                            <p>
+                                <strong>Supervisión:</strong> califica el desempeño observado
+                                del nuevo colaborador, en el mes de trabajo.
+                            </p>
+                            <t t-call="employee_modifications.employee_evaluation_factor_table">
+                                <t t-set="lines" t-value="evaluation.social_line_ids"/>
+                            </t>
+                            <div class="evaluation-subtotal">
+                                Subtotal SOCIAL-LABORAL:
+                                <t t-esc="evaluation.social_subtotal"/> puntos
+                            </div>
+                        </div>
+
+                        <div class="avoid-break">
+                            <h3>Controles administrativos</h3>
+                            <p>
+                                <strong>Supervisión:</strong> califica el desempeño observado
+                                del nuevo colaborador, en el mes de trabajo.
+                            </p>
+                            <t t-call="employee_modifications.employee_evaluation_factor_table">
+                                <t t-set="lines" t-value="evaluation.administrative_line_ids"/>
+                            </t>
+                            <div class="evaluation-subtotal">
+                                Subtotal CONTROLES ADMINISTRATIVOS:
+                                <t t-esc="evaluation.administrative_subtotal"/> puntos
+                            </div>
+                        </div>
+
+                        <div class="avoid-break">
+                            <h3>Responsabilidades</h3>
+                            <p>
+                                <strong>Supervisión:</strong> califica el desempeño observado
+                                del nuevo colaborador, en el mes de trabajo.
+                            </p>
+                            <t t-call="employee_modifications.employee_evaluation_factor_table">
+                                <t t-set="lines" t-value="evaluation.responsibility_line_ids"/>
+                            </t>
+                            <div class="evaluation-subtotal">
+                                Subtotal RESPONSABILIDADES:
+                                <t t-esc="evaluation.responsibility_subtotal"/> puntos
+                            </div>
+                        </div>
+
+                        <div class="avoid-break" t-if="evaluation.uniform_applies">
+                            <h3>Para puestos que usan uniforme</h3>
+                            <t t-call="employee_modifications.employee_evaluation_factor_table">
+                                <t t-set="lines" t-value="evaluation.uniform_line_ids"/>
+                            </t>
+                            <div class="evaluation-subtotal">
+                                Subtotal CONTROLES ADMINISTRATIVOS:
+                                <t t-esc="evaluation.uniform_subtotal"/> puntos
+                            </div>
+                        </div>
+
+                        <div class="avoid-break">
+                            <h3>Específicas del puesto</h3>
+                            <p>
+                                <strong>Supervisión:</strong> califica el desempeño observado
+                                del nuevo colaborador, en el mes de trabajo.
+                            </p>
+                            <t t-call="employee_modifications.employee_evaluation_factor_table">
+                                <t t-set="lines" t-value="evaluation.position_line_ids"/>
+                            </t>
+                            <div class="evaluation-subtotal">
+                                Subtotal ESPECÍFICAS DEL PUESTO:
+                                <t t-esc="evaluation.position_subtotal"/> puntos
+                            </div>
+                        </div>
+
+                        <div class="avoid-break" t-if="evaluation.training_checklist_applies">
+                            <h3>Para puestos que aplica check list de entrenamiento</h3>
+                            <t t-call="employee_modifications.employee_evaluation_factor_table">
+                                <t t-set="lines" t-value="evaluation.training_line_ids"/>
+                            </t>
+                            <div class="evaluation-subtotal">
+                                Subtotal ESPECÍFICAS DEL PUESTO:
+                                <t t-esc="evaluation.training_subtotal"/> puntos
+                            </div>
+                        </div>
+
+                        <h2>Resultado final</h2>
+                        <table class="evaluation-info">
+                            <tr>
+                                <th>Calificación mínima para aprobar</th>
+                                <td><t t-esc="evaluation.minimum_score"/>%</td>
+                                <th>Total de puntos</th>
+                                <td><t t-esc="evaluation.total_points"/> puntos de <t t-esc="evaluation.maximum_points"/></td>
+                            </tr>
+                            <tr>
+                                <th>Porcentaje obtenido</th>
+                                <td><t t-esc="'%.2f' % evaluation.obtained_percentage"/>%</td>
+                                <th>Resultado de calificación</th>
+                                <td t-esc="'CUMPLE' if evaluation.approved else 'NO CUMPLE'"/>
+                            </tr>
+                            <tr>
+                                <th>Estado de aprobación</th>
+                                <td colspan="3"
+                                    t-esc="{'draft': 'Borrador', 'submitted': 'Solicitud enviada', 'approved': 'Aprobada', 'rejected': 'Rechazada'}.get(evaluation.state, '')"/>
+                            </tr>
+                        </table>
+                        <div t-if="evaluation.state == 'rejected'">
+                            <h3>Motivo del rechazo</h3>
+                            <div class="evaluation-text-box"
+                                 t-esc="evaluation.rejection_reason or ''"/>
+                        </div>
+                        <h3>Comentarios</h3>
+                        <div class="evaluation-text-box" t-esc="evaluation.comments or ''"/>
+
+                        <h2>Condiciones del área de trabajo</h2>
+                        <table class="evaluation-questions">
+                            <tr>
+                                <td>Recibió su descripción de puesto o descripción de funciones</td>
+                                <td class="text-center" t-esc="{'yes': 'Sí', 'no': 'No'}.get(evaluation.received_job_description, '')"/>
+                            </tr>
+                            <tr>
+                                <td>Recibió los materiales necesarios y suficientes para desempeñar su función</td>
+                                <td class="text-center" t-esc="{'yes': 'Sí', 'no': 'No'}.get(evaluation.received_materials, '')"/>
+                            </tr>
+                            <tr>
+                                <td>Se le asignó un lugar digno para trabajar</td>
+                                <td class="text-center" t-esc="{'yes': 'Sí', 'no': 'No'}.get(evaluation.assigned_workplace, '')"/>
+                            </tr>
+                        </table>
+                        <h3>Comentarios</h3>
+                        <div class="evaluation-text-box" t-esc="evaluation.workplace_comments or ''"/>
+                        <h3>Observaciones generales del jefe inmediato</h3>
+                        <div class="evaluation-text-box" t-esc="evaluation.general_observations or ''"/>
+
+                        <h2>Decisión sobre el colaborador</h2>
+                        <table class="evaluation-questions">
+                            <tr>
+                                <td>La persona evaluada debe continuar en proceso de evaluación</td>
+                                <td class="text-center" t-esc="{'yes': 'Sí', 'no': 'No'}.get(evaluation.continue_evaluation, '')"/>
+                            </tr>
+                            <tr t-if="evaluation.continue_evaluation == 'yes'">
+                                <th>¿Por qué?</th>
+                                <td t-esc="evaluation.continue_evaluation_reason or ''"/>
+                            </tr>
+                            <tr>
+                                <td>La persona evaluada debe darse de baja</td>
+                                <td class="text-center" t-esc="{'yes': 'Sí', 'no': 'No'}.get(evaluation.terminate_employee, '')"/>
+                            </tr>
+                            <tr t-if="evaluation.terminate_employee == 'yes'">
+                                <th>¿Por qué?</th>
+                                <td t-esc="evaluation.terminate_employee_reason or ''"/>
+                            </tr>
+                            <tr>
+                                <td>La persona evaluada debe firmar contrato indeterminado con la empresa</td>
+                                <td class="text-center" t-esc="{'yes': 'Sí', 'no': 'No'}.get(evaluation.permanent_contract, '')"/>
+                            </tr>
+                            <tr>
+                                <th>¿Por qué?</th>
+                                <td t-esc="evaluation.permanent_contract_reason or ''"/>
+                            </tr>
+                        </table>
+
+                        <table class="evaluation-signatures">
+                            <tr>
+                                <td>
+                                    <div class="signature-rule"/>
+                                    <strong>Evaluador</strong>
+                                </td>
+                                <td>
+                                    <div class="signature-rule"/>
+                                    <strong>Recursos Humanos</strong>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <div class="signature-rule"/>
+                                    <strong>Colaborador</strong>
+                                </td>
+                                <td>
+                                    <div class="signature-rule"/>
+                                    <strong>Supervisor</strong>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+                <div class="footer">
+                    <div class="text-end text-muted" t-if="report_type == 'pdf'">
+                        Página <span class="page"/> / <span class="topage"/>
+                    </div>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

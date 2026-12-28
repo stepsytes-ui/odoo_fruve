@@ -11,7 +11,7 @@ Fruvemex requests for employee's module
     'author': "NeyiSoek",
     'website': "https://fruvemex.com/es/",
     'category': 'Human Resources',
-    'version': '18.0.0.5',
+    'version': '18.0.0.6',
 
     'depends': ['base','hr','hr_attendance', 'hr_holidays_attendance', 'web','zkteco_realtime_connector','overtime','security_view_time_off'],
 
@@ -28,9 +28,11 @@ Fruvemex requests for employee's module
             'data/vacation_renewal_cron.xml',
             'data/periodo_prueba_alert_cron.xml',
             'reports/carta_laboral_report.xml',
+            'reports/employee_evaluation_report.xml',
             'views/res_company_views.xml',
             'views/hr_employee_views_inherit.xml',
             'views/employee_expedient.xml', 
+            'views/employee_evaluation_views.xml',
             'views/employee_disciplinary.xml',
             'views/employee_attendance_buttons_hide.xml',
             'views/employee_warning_views.xml',
@@ -48,6 +50,7 @@ Fruvemex requests for employee's module
             'wizard/export_employee_list_wizard_views.xml',
             'wizard/update_alta_baja_wizard_views.xml',
             'wizard/employee_warning_reject_wizard_views.xml',
+            'wizard/employee_evaluation_reject_wizard_views.xml',
             'wizard/employee_vacation_advance_wizard_views.xml',
             'wizard/employee_periodo_prueba_wizard_views.xml',
             'views/employee_menus.xml',

@@ -30,7 +30,7 @@
             name="Herramientas" 
             parent="hr.menu_hr_root" 
             sequence="100"
-            groups="hr.group_hr_user"/> 
+            groups="hr.group_hr_user,employee_modifications.group_supervisor"/>
         
         <!-- Submenú: Expedientes -->
         <menuitem 
@@ -41,13 +41,21 @@
             groups="hr.group_hr_manager" 
             action="employee_modifications.employee_expedient_action"/> 
 
+        <menuitem
+            id="menu_hr_employee_evaluation"
+            name="Evaluación"
+            parent="menu_hr_herramientas"
+            sequence="11"
+            groups="hr.group_hr_user,employee_modifications.group_supervisor"
+            action="employee_modifications.action_employee_evaluation"/>
+
         <!-- Submenú: Lista de Empleados -->
         <menuitem
             id="menu_hr_employee_lista"
             name="Lista"
             parent="menu_hr_herramientas"
             action="employee_modifications.action_employee_tools_lista"
-            sequence="11"
+            sequence="12"
             groups="hr.group_hr_user"/>
 
         <menuitem

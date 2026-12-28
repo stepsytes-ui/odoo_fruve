@@ -301,3 +301,4 @@ class EmployeeWarning(models.Model):
         """Regresar el estado a borrador"""
         for warning in self:
             warning.write({'state': 'draft', 'rejection_reason': False})
+ 

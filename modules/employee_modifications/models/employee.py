@@ -190,6 +190,17 @@ class HrEmployeeExtension(models.Model):
         string='Archivos y Documentos'
     )
 
+    evaluation_ids = fields.One2many(
+        'employee.evaluation',
+        'employee_id',
+        string='Evaluaciones de Desempeño',
+    )
+
+    evaluation_count = fields.Integer(
+        string='Número de Evaluaciones',
+        compute='_compute_evaluation_count',
+    )
+
     suspension_ids = fields.One2many(
         'hr.suspension',
         'employee_id',
@@ -505,6 +516,11 @@ class HrEmployeeExtension(models.Model):
                 employee.resguardo_ids.filtered(lambda r: r.state in ['active', 'partial'])
             )
 
+    @api.depends('evaluation_ids')
+    def _compute_evaluation_count(self):
+        for employee in self:
+            employee.evaluation_count = len(employee.evaluation_ids)
+
     @api.onchange('has_resguardo')
     def _onchange_has_resguardo(self):
         self.ensure_one()
@@ -752,6 +768,20 @@ class HrEmployeeExtension(models.Model):
             'res_model': 'employee.expedient',
             'view_mode': 'form',
             'res_id': expedient.id,
+            'target': 'current',
+        }
+
+    def action_view_evaluations(self):
+        self.ensure_one()
+        return {
+            'name': f"Evaluaciones de {self.name}",
+            'type': 'ir.actions.act_window',
+            'res_model': 'employee.evaluation',
+            'view_mode': 'list,form',
+            'domain': [('employee_id', '=', self.id)],
+            'context': {
+                'default_employee_id': self.id,
+            },
             'target': 'current',
         }
     

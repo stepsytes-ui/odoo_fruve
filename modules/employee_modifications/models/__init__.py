@@ -17,3 +17,5 @@ from . import hr_attendance_vacation_link
 from . import employee_resguardo
 from . import res_company
 from . import employee_supervisor
+from . import employee_evaluation
+from . import employee_evaluation_reject_wizard

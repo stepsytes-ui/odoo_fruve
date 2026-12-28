@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_employee_evaluation_reject_wizard_form" model="ir.ui.view">
+        <field name="name">employee.evaluation.reject.wizard.form</field>
+        <field name="model">employee.evaluation.reject.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Rechazar evaluación">
+                <group>
+                    <field name="evaluation_id" readonly="1"/>
+                    <field name="rejection_reason"
+                           placeholder="Indique el motivo del rechazo..."/>
+                </group>
+                <footer>
+                    <button name="action_reject"
+                            string="Confirmar rechazo"
+                            type="object"
+                            class="btn-danger"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

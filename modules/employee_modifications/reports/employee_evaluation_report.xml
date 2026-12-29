@@ -192,6 +192,9 @@
                             text-align: center;
                             width: 50%;
                         }
+                        .evaluation-signatures .signature-second-row td {
+                            padding-top: 72px;
+                        }
                         .signature-rule {
                             border-top: 1px solid #333;
                             margin-bottom: 3px;
@@ -440,7 +443,7 @@
                                     <strong>Recursos Humanos</strong>
                                 </td>
                             </tr>
-                            <tr>
+                            <tr class="signature-second-row">
                                 <td>
                                     <div class="signature-rule"/>
                                     <strong>Colaborador</strong>

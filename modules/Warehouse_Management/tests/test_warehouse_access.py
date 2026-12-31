@@ -314,6 +314,27 @@ class TestWarehouseAccess(TransactionCase):
         wizard = self.env['compras.product.alert.wizard'].with_user(user).browse(action['res_id'])
         self.assertIn(self.product.id, wizard.line_ids.mapped('product_id').ids)
 
+    def test_unique_object_has_no_planning_alerts(self):
+        self.product.write({
+            'qty_process': 5,
+            'total_equipment': 2,
+            'frequency_use_days': 10,
+            'lead_time_days': 3,
+            'expiration_date': fields.Date.today() + timedelta(days=1),
+        })
+        self.assertGreater(self.product.min_qty, 0)
+
+        self.product.is_unique_object = True
+
+        self.assertEqual(self.product.min_qty, 0)
+        self.assertEqual(self.product.reorder_point, 0)
+        self.assertEqual(self.product.max_qty, 0)
+
+        action = self.env['compras.product.alert.wizard'].with_user(
+            self.warehouse_user
+        ).action_open_current_user_wizard()
+        self.assertFalse(action)
+
     def test_viewer_warehouse_views_are_readonly_but_purchase_access_is_preserved(self):
         user = new_test_user(
             self.env,

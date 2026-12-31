@@ -482,6 +482,7 @@ class ComprasInventoryMove(models.Model):
             'description': product.description,
             'brand_id': product.brand_id.id,
             'model_name': product.model_name,
+            'is_unique_object': product.is_unique_object,
             'qty_process': product.qty_process,
             'total_equipment': product.total_equipment,
             'frequency_use_days': product.frequency_use_days,

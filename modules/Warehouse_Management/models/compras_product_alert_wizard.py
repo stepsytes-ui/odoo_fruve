@@ -63,6 +63,7 @@ class ComprasProductAlertWizard(models.TransientModel):
         candidate_min_stock_products = product_model.search([
             ('active', '=', True),
             ('company_id', 'in', company_ids),
+            ('is_unique_object', '=', False),
             ('min_qty', '>', 0),
         ])
         stock_map = self._get_product_stock_map(candidate_min_stock_products.ids, company_ids)
@@ -73,6 +74,7 @@ class ComprasProductAlertWizard(models.TransientModel):
         expiration_products = product_model.search([
             ('active', '=', True),
             ('company_id', 'in', company_ids),
+            ('is_unique_object', '=', False),
             ('expiration_date', '!=', False),
             ('expiration_date', '>=', today),
             ('expiration_date', '<=', expiration_limit),

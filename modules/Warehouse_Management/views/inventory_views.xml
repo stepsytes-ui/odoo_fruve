@@ -85,37 +85,39 @@
                             <field name="image_1920" widget="image" options="{'size': [300, 150]}" class="ms-2 flex-shrink-0" style="width: 300px; height: 150px; object-fit: contain;"/>
                         </div>
                         <group>
-                            <group string="Informacion General">
-                                <field name="company_id"/>
-                                <field name="code" placeholder="Escanee el codigo aqui"/>
-                                <field name="serial"/>
-                                <field name="manufacturer"/>
-                                <field name="classification"/>
-                                <field name="priority"/>
-                                <field name="category_id"/>
-                                <field name="subcategory_id"/>
-                                <field name="subcategory_2"/>
-                                <field name="packaging_material_id"/>
-                                <field name="repair_line_id"/>
-                                <field name="model_name"/>
-                                <field name="expiration_date" invisible="not is_chemical_category"/>
-                                <field name="unit_id"/>
-                                <field name="qty_process"/>
-                                <field name="total_equipment"/>
-                                <field name="total_qty_process" readonly="1"/>
-                                <field name="frequency_use_days"/>
-                                <field name="lead_time_days"/>
-                                <field name="purchase_type"/>
-                                <field name="vendor_id"/>
-                                <field name="currency_id"/>
-                                <field name="unit_price"/>
-                                <field name="total_cost" readonly="1"/>
-                                <field name="coverage_days" readonly="1"/>
-                                <field name="min_qty" readonly="1"/>
-                                <field name="reorder_point" readonly="1"/>
-                                <field name="max_qty" readonly="1"/>
-                                <field name="monthly_budget" readonly="1"/>
-                                <field name="tax_ids" widget="many2many_tags"/>
+                            <group col="1">
+                                <group string="Identificación del Producto">
+                                    <field name="company_id"/>
+                                    <field name="code" placeholder="Escanee el codigo aqui"/>
+                                    <field name="serial"/>
+                                    <field name="manufacturer"/>
+                                    <field name="brand_id"/>
+                                    <field name="model_name"/>
+                                    <field name="is_production"/>
+                                </group>
+                                <group string="Clasificación y Características">
+                                    <field name="classification"/>
+                                    <field name="priority"/>
+                                    <field name="category_id"/>
+                                    <field name="subcategory_id"/>
+                                    <field name="subcategory_2"/>
+                                    <field name="packaging_material_id"/>
+                                    <field name="repair_line_id"/>
+                                    <field name="expiration_date" invisible="not is_chemical_category"/>
+                                </group>
+                                <group string="Consumo y Planificación">
+                                    <field name="is_unique_object"/>
+                                    <field name="unit_id"/>
+                                    <field name="qty_process"/>
+                                    <field name="total_equipment"/>
+                                    <field name="total_qty_process" readonly="1"/>
+                                    <field name="frequency_use_days"/>
+                                    <field name="lead_time_days"/>
+                                    <field name="coverage_days" readonly="1"/>
+                                    <field name="min_qty" readonly="1"/>
+                                    <field name="reorder_point" readonly="1"/>
+                                    <field name="max_qty" readonly="1"/>
+                                </group>
                             </group>
                             <group col="1">
                                 <group string="Código de Barras">
@@ -134,6 +136,18 @@
                                     <field name="last_entry_date" readonly="1"/>
                                     <field name="last_exit_date" readonly="1"/>
                                     <field name="active"/>
+                                </group>
+                                <group string="Compra y Costos">
+                                    <field name="purchase_type"/>
+                                    <field name="vendor_id"/>
+                                    <field name="currency_id"/>
+                                    <field name="unit_price"/>
+                                    <field name="total_cost" readonly="1"/>
+                                    <field name="monthly_budget" readonly="1"/>
+                                    <field name="tax_ids" widget="many2many_tags"/>
+                                </group>
+                                <group string="Notas">
+                                    <field name="description" nolabel="1"/>
                                 </group>
                             </group>
                         </group>

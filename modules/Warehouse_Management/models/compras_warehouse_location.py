@@ -13,7 +13,7 @@ class ComprasWarehouseLocation(models.Model):
         string='Almacén',
         required=True,
         ondelete='cascade',
-    )
+    ) 
     company_id = fields.Many2one(
         'res.company',
         string='Empresa',

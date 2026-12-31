@@ -84,6 +84,7 @@ class ComprasProduct(models.Model):
         ('compras_product_code_company_unique', 'unique(code, company_id)', 'El código del producto debe ser único por empresa.'),
     ]
 
+    # Identificación del producto
     name = fields.Char(string='Descripcion', required=True, tracking=True)
     image_1920 = fields.Image(
         string='Fotografía',
@@ -100,6 +101,19 @@ class ComprasProduct(models.Model):
     is_production = fields.Boolean(string='Producto de Producción', default=False, copy=False)
     serial = fields.Char(string='Serial')
     manufacturer = fields.Char(string='Fabricante')
+    brand_id = fields.Many2one('product.brand', string='Marca')
+    model_name = fields.Char(string='Modelo')
+    company_id = fields.Many2one(
+        'res.company',
+        string='Empresa',
+        required=True,
+        default=lambda self: self.env.company,
+        tracking=True,
+    )
+    active = fields.Boolean(string='Activo', default=True)
+    description = fields.Text(string='Notas')
+
+    # Clasificación y características
     classification = fields.Char(string='Clasificacion')
     priority = fields.Selection(
         [
@@ -116,30 +130,15 @@ class ComprasProduct(models.Model):
         domain="[('category_id', '=', category_id)]",
     )
     subcategory_2 = fields.Char(string='Sub-Categoria 2')
+    packaging_material_id = fields.Many2one('compras.packaging.material', string='Material de empaque')
+    repair_line_id = fields.Many2one('compras.repair.line', string='Equipo - Linea a Reparar')
     location = fields.Char(string='Locacion')
     expiration_date = fields.Date(string='Fecha de Caducidad')
     is_chemical_category = fields.Boolean(compute='_compute_is_chemical_category')
-    repair_line_id = fields.Many2one('compras.repair.line', string='Equipo - Linea a Reparar')
-    barcode_preview_html = fields.Html(
-        string='Código de Barras',
-        compute='_compute_barcode_preview_html',
-        sanitize=False,
-    )
-    pdf_document = fields.Binary(string='Documento PDF')
-    pdf_document_filename = fields.Char(string='Nombre del Archivo PDF')
-    active = fields.Boolean(string='Activo', default=True)
-    company_id = fields.Many2one(
-        'res.company',
-        string='Empresa',
-        required=True,
-        default=lambda self: self.env.company,
-        tracking=True,
-    )
+
+    # Compra y planificación
+    is_unique_object = fields.Boolean(string='Objeto Único', default=False)
     unit_id = fields.Many2one('uom.uom', string='Unidad')
-    description = fields.Text(string='Notas')
-    packaging_material_id = fields.Many2one('compras.packaging.material', string='Material de empaque')
-    brand_id = fields.Many2one('product.brand', string='Marca')
-    model_name = fields.Char(string='Modelo')
     qty_process = fields.Float(string='Qty - Proceso', digits=(16, 2))
     total_equipment = fields.Float(string='Total Equipos', digits=(16, 2))
     total_qty_process = fields.Float(
@@ -150,33 +149,6 @@ class ComprasProduct(models.Model):
     )
     frequency_use_days = fields.Float(string='Frecuencia Uso Dias', digits=(16, 2))
     lead_time_days = fields.Float(string='Tiempo de Entrega (Dias)', digits=(16, 2))
-    purchase_type = fields.Selection(
-        [
-            ('local', 'Local'),
-            ('internacional', 'Internacional'),
-        ],
-        string='Tipo de Compra',
-        default='local',
-        required=True,
-    )
-    vendor_id = fields.Many2one(
-        'res.partner',
-        string='Proveedor Principal',
-        domain=['|', ('supplier_rank', '>', 0), ('compras_product_ids', '!=', False)],
-    )
-    unit_price = fields.Float(string='Precio Unitario', digits=(16, 2))
-    currency_id = fields.Many2one(
-        'res.currency',
-        string='Moneda',
-        default=lambda self: self.env.company.currency_id,
-        required=True,
-    )
-    total_cost = fields.Float(
-        string='Costo Total',
-        compute='_compute_total_cost',
-        store=True,
-        digits=(16, 2),
-    )
     coverage_days = fields.Float(
         string='Cobertura (Dias)',
         compute='_compute_planning_metrics',
@@ -201,6 +173,35 @@ class ComprasProduct(models.Model):
         store=True,
         digits=(16, 0),
     )
+
+    # Costos e impuestos
+    purchase_type = fields.Selection(
+        [
+            ('local', 'Local'),
+            ('internacional', 'Internacional'),
+        ],
+        string='Tipo de Compra',
+        default='local',
+        required=True,
+    )
+    vendor_id = fields.Many2one(
+        'res.partner',
+        string='Proveedor Principal',
+        domain=['|', ('supplier_rank', '>', 0), ('compras_product_ids', '!=', False)],
+    )
+    currency_id = fields.Many2one(
+        'res.currency',
+        string='Moneda',
+        default=lambda self: self.env.company.currency_id,
+        required=True,
+    )
+    unit_price = fields.Float(string='Precio Unitario', digits=(16, 2))
+    total_cost = fields.Float(
+        string='Costo Total',
+        compute='_compute_total_cost',
+        store=True,
+        digits=(16, 2),
+    )
     monthly_budget = fields.Float(
         string='Presupuesto Mensual',
         compute='_compute_monthly_budget',
@@ -214,6 +215,17 @@ class ComprasProduct(models.Model):
         'tax_id',
         string='Impuestos',
     )
+
+    # Documentos del producto
+    barcode_preview_html = fields.Html(
+        string='Código de Barras',
+        compute='_compute_barcode_preview_html',
+        sanitize=False,
+    )
+    pdf_document = fields.Binary(string='Documento PDF')
+    pdf_document_filename = fields.Char(string='Nombre del Archivo PDF')
+
+    # Inventario y movimientos
     move_ids = fields.One2many(
         'compras.inventory.move',
         'product_id',
@@ -300,11 +312,13 @@ class ComprasProduct(models.Model):
         for product in self:
             product.total_qty_process = product.total_equipment * product.qty_process
 
-    @api.depends('total_qty_process', 'frequency_use_days', 'lead_time_days')
+    @api.depends('is_unique_object', 'total_qty_process', 'frequency_use_days', 'lead_time_days')
     def _compute_min_qty(self):
         # Replica la formula de Excel: ROUNDUP((total_qty_process/frequency_use_days)*(lead_time_days+4), 0)
         for product in self:
-            if product.total_qty_process > 0 and product.frequency_use_days > 0:
+            if product.is_unique_object:
+                product.min_qty = 0.0
+            elif product.total_qty_process > 0 and product.frequency_use_days > 0:
                 daily_demand = product.total_qty_process / product.frequency_use_days
                 product.min_qty = math.ceil(daily_demand * (product.lead_time_days + 4))
             else:
@@ -315,11 +329,18 @@ class ComprasProduct(models.Model):
         for product in self:
             product.total_cost = product.unit_price * product.qty_on_hand
 
-    @api.depends('min_qty', 'qty_on_hand', 'total_qty_process', 'frequency_use_days', 'lead_time_days')
+    @api.depends(
+        'is_unique_object',
+        'min_qty',
+        'qty_on_hand',
+        'total_qty_process',
+        'frequency_use_days',
+        'lead_time_days',
+    )
     def _compute_planning_metrics(self):
         for product in self:
-            product.reorder_point = product.min_qty or 0.0
-            if product.total_qty_process > 0 and product.frequency_use_days > 0:
+            product.reorder_point = 0.0 if product.is_unique_object else (product.min_qty or 0.0)
+            if not product.is_unique_object and product.total_qty_process > 0 and product.frequency_use_days > 0:
                 daily_demand = product.total_qty_process / product.frequency_use_days
                 product.coverage_days = (product.qty_on_hand / product.total_qty_process) * product.frequency_use_days
                 product.max_qty = product.reorder_point + math.ceil(daily_demand * product.lead_time_days)

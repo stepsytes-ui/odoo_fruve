@@ -206,7 +206,7 @@
                 <search string="Buscar Solicitudes de Compra">
                     <field name="first_line_description" string="Descripción" filter_domain="[('line_ids.description', 'ilike', self)]"/>
                     <field name="name" string="Folio" filter_domain="[('name', 'ilike', self)]"/>
-                    <field name="solicitante_id" string="Solicitante" filter_domain="[('solicitante_id', '=', self)]"/>
+                    <field name="solicitante_id" string="Solicitante" filter_domain="['|', ('solicitante_id.name', 'ilike', self), ('solicitante_id.biometric_id', 'ilike', self)]"/>
                     <field name="department_id" string="Departamento" filter_domain="[('department_id', '=', self)]"/>
 
                     <separator/>
@@ -255,6 +255,7 @@
                     />
 
                     <group string="Agrupar por" expand="0">
+                        <filter name="group_solicitante" string="Solicitante" context="{'group_by': 'solicitante_id'}"/>
                         <filter name="group_department" string="Departamento" context="{'group_by': 'department_id'}"/>
                         <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
                         <filter name="group_payment_type" string="Tipo de Pago" context="{'group_by': 'payment_type'}"/>
